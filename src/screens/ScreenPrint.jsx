@@ -1,19 +1,29 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
+import GenericSign from "../components/GenericSign";
+import FullLetterSign from "../components/FullLetterSign";
+import QuarterLetterSign from "../components/QuarterLetterSign";
+import { APARTAME_FORMAT } from "../utils/constants";
+
+const COMPARATIVE_QUARTER = "cuarto-comparativo";
 
 const CAPACITY = {
   pescante: 1,
   tcarta: 1,
+  [APARTAME_FORMAT]: 1,
   tresxdos: 6,
   media: 2,
   cuarto: 4,
+  [COMPARATIVE_QUARTER]: 4,
   octavo: 8,
 };
 
 const SIZE_LABEL = {
   pescante: "Pescante",
   tcarta: "T/Carta",
+  [APARTAME_FORMAT]: "Carta con Apartame",
   media: "1/2 Carta",
   cuarto: "1/4 Carta",
+  [COMPARATIVE_QUARTER]: "1/4 Carta comparativa",
   octavo: "1/8 Carta",
   tresxdos: "3x2",
 };
@@ -58,11 +68,15 @@ function explodeTiles(items) {
     const qty = Math.max(0, Number(it.qty || 0));
     const base = {
       size: it.size,
+      kind: it.kind,
+      template: it.template,
+      description: it.description,
       title: String(it.title || "").trim(),
       subtitle: String(it.subtitle || "").trim(),
       percent: getPercentFromItem(it),
       precioRegular: it.precioRegular ?? null,
       precioPromocion: it.precioPromocion ?? null,
+      anticipo: it.anticipo,
     };
     const groupKey = base.percent == null ? "OFERTA" : `${base.percent}% de descuento`;
     for (let i = 0; i < qty; i++) {
@@ -89,18 +103,26 @@ function paginateByCapacity(tiles, size) {
   return pages;
 }
 
+function getPageFormat(item) {
+  return item.size === "cuarto" && item.kind === "comparative" ? COMPARATIVE_QUARTER : item.size;
+}
+
 function generarPlanDeImpresion(items) {
   const agrupado = {};
+  const apartamePorCabecera = {};
   items.forEach(it => {
     const qty = Number(it.qty || 0);
     if (qty <= 0) return;
-    const formato = it.size;
+    const formato = it.template === "apartame" && it.size === "tcarta" ? APARTAME_FORMAT : getPageFormat(it);
     const pct = getPercentFromItem(it);
     const cabecera = pct ? `${pct}% de descuento` : 'OFERTA / SIN DESCUENTO';
     if (!agrupado[cabecera]) {
-      agrupado[cabecera] = { pescante: 0, tcarta: 0, media: 0, cuarto: 0, octavo: 0, tresxdos: 0 };
+      agrupado[cabecera] = { pescante: 0, tcarta: 0, [APARTAME_FORMAT]: 0, media: 0, cuarto: 0, [COMPARATIVE_QUARTER]: 0, octavo: 0, tresxdos: 0 };
     }
     agrupado[cabecera][formato] = (agrupado[cabecera][formato] || 0) + qty;
+    if (formato === COMPARATIVE_QUARTER && it.template === "apartame") {
+      apartamePorCabecera[cabecera] = (apartamePorCabecera[cabecera] || 0) + qty;
+    }
   });
 
   const planImpresion = [];
@@ -111,7 +133,10 @@ function generarPlanDeImpresion(items) {
       const hojasNecesarias = Math.ceil(cantidadPedida / capacidadHoja);
       const espaciosTotales = hojasNecesarias * capacidadHoja;
       const desperdicio = espaciosTotales - cantidadPedida;
-      planImpresion.push({ cabecera, formato, cantidadPedida, capacidadHoja, hojasNecesarias, desperdicio });
+      planImpresion.push({
+        cabecera, formato, cantidadPedida, capacidadHoja, hojasNecesarias, desperdicio,
+        ...(formato === COMPARATIVE_QUARTER && { cantidadApartame: apartamePorCabecera[cabecera] || 0 }),
+      });
     });
   });
 
@@ -165,6 +190,33 @@ function SignContent({ tile }) {
 }
 
 function Page({ size, tiles }) {
+  const [firstTile] = tiles;
+  if (size === "pescante" && firstTile?.kind === "generic") {
+    return (
+      <div className="print-page landscape-sim generic-sign-page">
+        <GenericSign title={firstTile.description || firstTile.title} validity={firstTile.subtitle} />
+      </div>
+    );
+  }
+
+  if (size === "tcarta" && (firstTile?.kind === "generic" || firstTile?.kind === "comparative")) {
+    return (
+      <div className="print-page full-letter-page">
+        <FullLetterSign tile={firstTile} />
+      </div>
+    );
+  }
+
+  if (size === COMPARATIVE_QUARTER) {
+    return (
+      <div className="print-page quarter-letter-page">
+        <div className="grid-wrap quarter-letter-grid">
+          {tiles.map((tile, i) => <QuarterLetterSign key={i} tile={tile} />)}
+        </div>
+      </div>
+    );
+  }
+
   const gridClass =
     size === "media" ? "grid-2"
       : size === "cuarto" ? "grid-4"
@@ -186,7 +238,9 @@ function Page({ size, tiles }) {
 }
 
 export default function ScreenPrint({ batch }) {
+  const printRootRef = useRef(null);
   const items = Array.isArray(batch?.items) ? batch.items : [];
+  const skippedApartame = batch?.skippedApartame ?? [];
 
   const tiles = useMemo(() => explodeTiles(items), [items]);
   const planDeImpresion = useMemo(() => generarPlanDeImpresion(items), [items]);
@@ -194,8 +248,9 @@ export default function ScreenPrint({ batch }) {
   const tilesBySize = useMemo(() => {
     const map = new Map();
     for (const t of tiles) {
-      if (!map.has(t.size)) map.set(t.size, []);
-      map.get(t.size).push(t);
+      const format = getPageFormat(t);
+      if (!map.has(format)) map.set(format, []);
+      map.get(format).push(t);
     }
     return map;
   }, [tiles]);
@@ -209,6 +264,21 @@ export default function ScreenPrint({ batch }) {
     return out;
   }, [tilesBySize]);
 
+  const hasMixedOrientations = pages.some(({ size }) => size === "pescante")
+    && pages.some(({ size }) => size !== "pescante");
+
+  useEffect(() => {
+    const root = printRootRef.current;
+    const clearOrientation = () => delete root.dataset.printOrientation;
+    window.addEventListener("afterprint", clearOrientation);
+    return () => window.removeEventListener("afterprint", clearOrientation);
+  }, []);
+
+  const printOrientation = (orientation) => {
+    printRootRef.current.dataset.printOrientation = orientation;
+    window.print();
+  };
+
   const guardarPlanEnBD = () => {
     const totalHojas = Object.values(planDeImpresion)
       .flat()
@@ -218,7 +288,10 @@ export default function ScreenPrint({ batch }) {
       fechaCreacion: new Date().toISOString(),
       totalHojasCarta: totalHojas,
       planDetallado: planDeImpresion,
-      materialesEAN: items.map(it => ({ id: it.id, cantidad: it.qty, descuento: it.percent }))
+      materialesEAN: items.map(it => ({
+        id: it.id, cantidad: it.qty, descuento: it.percent,
+        template: it.template, anticipo: it.anticipo,
+      }))
     };
 
     console.log("🚀 Payload listo para enviar a la Base de Datos:", JSON.stringify(payload, null, 2));
@@ -240,11 +313,16 @@ const css = `
         box-shadow: 0 10px 30px rgba(0,0,0,0.1); overflow: hidden; box-sizing: border-box;
       }
       .print-page.landscape-sim{ width: 1056px; height: 800px; }
+      .print-page.generic-sign-page { width: 11in; height: 8.5in; border: 0; border-radius: 0; }
+      .print-page.full-letter-page { width: 8.5in; height: 11in; border: 0; border-radius: 0; }
+      .print-page.quarter-letter-page { width: 8.5in; height: 11in; border: 0; border-radius: 0; }
+      .preview-wall { margin-top: 30px; }
 
       .grid-wrap{ width:100%; height:100%; display:grid; box-sizing:border-box; }
       .grid-1{ padding:32px; gap:0px; }
       .grid-2{ padding:32px; gap:16px; }
       .grid-4{ padding:32px; gap:16px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+      .quarter-letter-grid { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
       .grid-6{ padding:32px; gap:16px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr); }
       .grid-8{ padding:32px; gap:16px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, 1fr); }
 
@@ -358,27 +436,33 @@ const css = `
           box-shadow: none !important;
         }
 
-        html, body { margin: 0 !important; padding: 0 !important; }
+        html, body, #root { height: auto !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+        .print-main { min-height: 0 !important; padding: 0 !important; }
+        .print-main > div { opacity: 1 !important; transform: none !important; }
+        .preview-wall { margin: 0; }
         * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
         .print-page{
-          width: 816px !important; height: 1056px !important; margin: 0 auto !important;
+          width: 8.5in; height: 11in; margin: 0 auto;
           border: 0 !important; box-shadow: none !important;
-          page-break-after: always; break-after: page;
         }
 
-        .grid-wrap, .sign { break-inside: avoid-page; page-break-inside: avoid; }
+        .print-page.landscape-sim { page: pescante; width: 11in; height: 8.5in; }
+        [data-print-orientation="landscape"] .print-page:not(.landscape-sim),
+        [data-print-orientation="portrait"] .print-page.landscape-sim { display: none; }
+        .print-page, .grid-wrap, .sign { page-break-inside: avoid; break-inside: avoid-page; }
         
         /* ✨ ESTO ES CLAVE: ELIMINA LA FECHA, LA IP Y LA PAGINACIÓN (X/Y) DEL NAVEGADOR ✨ */
         @page { 
           size: letter portrait; 
           margin: 0px !important; 
         }
+        @page pescante { size: letter landscape; }
       }
   `;
 
   return (
-    <div className="plan-root">
+    <div className="plan-root" ref={printRootRef}>
       <style>{css}</style>
 
       {/* Cabecera de Acciones */}
@@ -387,12 +471,30 @@ const css = `
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Módulo de Impresión</h2>
           <div style={{ color: '#64748b', fontSize: '0.9rem', marginTop: '4px' }}>Tamaños de letras dinámicos + Distribución por porcentajes.</div>
         </div>
-        <div className="actions" style={{ display: 'flex', gap: '8px' }}>
+        <div className="actions" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
           <button className="btn-pill btn-pill-dark" onClick={() => window.history.back?.()}>Volver</button>
           <button className="btn-pill" style={{ background: '#10b981', color: '#fff' }} onClick={guardarPlanEnBD}>Guardar Plan (BD)</button>
-          <button className="btn-pill btn-red" onClick={() => window.print()}>Mandar a Imprimir</button>
+          {hasMixedOrientations ? (
+            <>
+              <button className="btn-pill btn-red" onClick={() => printOrientation("landscape")}>Imprimir pescantes</button>
+              <button className="btn-pill btn-red" onClick={() => printOrientation("portrait")}>Imprimir formatos verticales</button>
+            </>
+          ) : (
+            <button className="btn-pill btn-red" onClick={() => window.print()}>Mandar a Imprimir</button>
+          )}
         </div>
       </div>
+
+      {skippedApartame.length > 0 && (
+        <div className="no-print print-plan-container" role="alert">
+          <strong>No se generaron estas cartas con Apartame:</strong>
+          <ul>
+            {skippedApartame.map(({ id, title, issue }) => (
+              <li key={id}>{title} · {issue}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Informe Digerible */}
       {Object.keys(planDeImpresion).length > 0 && (
@@ -412,6 +514,7 @@ const css = `
                       <div className="task-stats">
                         <span className="task-hojas">{item.hojasNecesarias} {item.hojasNecesarias === 1 ? 'Hoja' : 'Hojas'}</span>
                         <span className="task-piezas">Imprime {item.cantidadPedida} piezas</span>
+                        {item.cantidadApartame > 0 && <span className="task-piezas">{item.cantidadApartame} con Apartame</span>}
                         {item.desperdicio === 0 ? (
                           <span className="task-merma-ok">✓ Sin desperdicio</span>
                         ) : (
@@ -428,7 +531,7 @@ const css = `
       )}
 
       {/* Pared de páginas */}
-      <div className="preview-wall" style={{ marginTop: '30px' }}>
+      <div className="preview-wall">
         {pages.length === 0 ? (
           <div style={{ color: "#64748b", textAlign: "center", marginTop: "40px" }}>No hay elementos para imprimir.</div>
         ) : (

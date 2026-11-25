@@ -39,6 +39,12 @@ export const cleanGenericBody = (txt) => {
   // Todo en mayúsculas por consistencia
   return body.toUpperCase();
 };
+export const cleanGenericDescription = (description) =>
+  String(description ?? "").replace(
+    /^\s*\d+(?:[.,]\d+)?\s*%\s+(?:de\s+(?:descuento|desc)|(?:de\s+)?(?:descuenot|desceunto)|desc|dcto)\s+en(?:\s+|$)/i,
+    "",
+  );
+
 export const stripLeadingPercent = (txt) => {
   let s = String(txt || "");
   s = s.replace(/^\s*(?:hasta\s+)?\d{1,3}\s*%(?:\s*(?:off|desc(?:\.|uento)?|de\s*desc(?:\.|uento)?))?\s*/i, "");

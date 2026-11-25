@@ -1,0 +1,117 @@
+.full-letter-sign {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #fff;
+  color: #0d0d0d;
+  text-align: center;
+  font-family: "Avenir Next LT Pro Bold", "AvenirNext LT Pro Bold", "Avenir Next", Arial, sans-serif;
+  font-weight: 700;
+  --title-band: 5% 60%;
+  --regular-band: 40% 44%;
+  --promo-band: 57% 23%;
+  --notice-band: 82% 11%;
+  --validity-band: 90% 3%;
+}
+
+.full-letter-sign--generic {
+  --title-band: 10% 36%;
+  --notice-band: 66% 23%;
+  --validity-band: 87% 5%;
+}
+
+.full-letter-sign--apartame {
+  --title-band: 2.5% 65%;
+  --regular-band: 35.5% 50%;
+  --promo-band: 51% 30%;
+  --notice-band: 84.5% 9%;
+  --validity-band: 91.5% 2%;
+}
+
+.full-letter-sign__section {
+  position: absolute;
+  inset-inline: 0.38in;
+  display: grid;
+  place-items: center;
+}
+
+.full-letter-sign__title-area { inset-block: var(--title-band); }
+.full-letter-sign__regular { inset-block: var(--regular-band); }
+.full-letter-sign__promo { inset-block: var(--promo-band); }
+
+.full-letter-sign__title {
+  width: 100%;
+  font-size: 76pt;
+  line-height: 1.08;
+  text-transform: uppercase;
+  text-wrap: balance;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.full-letter-sign__price {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.04em;
+  font-size: 84pt;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.full-letter-sign__price-label {
+  margin-inline-end: 0.18em;
+  padding-top: 0.15em;
+  font-size: 0.37em;
+}
+
+.full-letter-sign__price sup {
+  padding-top: 0.06em;
+  font-size: 0.46em;
+}
+
+.full-letter-sign__apartame { inset-block: 72% 17%; }
+
+.full-letter-sign__apartame-amount {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  width: 84%;
+  height: 100%;
+  border: 5px solid #000;
+  border-radius: 0.16in;
+  box-sizing: border-box;
+  color: #000;
+}
+
+.full-letter-sign__apartame-amount span {
+  display: grid;
+  align-content: center;
+  padding-inline: 0.16in;
+  background: #000;
+  color: #fff;
+  font-family: Arial, sans-serif;
+  font-size: 31px;
+  line-height: 1;
+  text-align: left;
+}
+
+.full-letter-sign__apartame-amount strong {
+  align-self: center;
+  font-size: 0.98in;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.full-letter-sign__notice {
+  inset-block: var(--notice-band);
+  font-size: 20pt;
+}
+
+.full-letter-sign__validity {
+  inset-block: var(--validity-band);
+  font-size: 22pt;
+  line-height: 1.1;
+}
+
+.full-letter-sign--generic .full-letter-sign__validity { font-size: 24pt; }
+.full-letter-sign .full-letter-sign__validity--long { font-size: 19pt; }

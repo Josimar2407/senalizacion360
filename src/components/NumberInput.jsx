@@ -13,7 +13,9 @@ export default function NumberInput({
   maxDigits = 2,
   width = 56,
   fontSize = '0.9rem',
-  ariaLabel = ''
+  ariaLabel = '',
+  ariaDescribedBy,
+  disabled = false,
 }) {
   const shown = value === 0 ? 0 : (value ?? ''); // mostrar 0 si es 0, si no permitir ""
 
@@ -33,6 +35,8 @@ export default function NumberInput({
   return (
     <input
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
+      disabled={disabled}
       type="text"
       inputMode="numeric"
       pattern="[0-9]*"

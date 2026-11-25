@@ -30,3 +30,12 @@ export const HEADERS_P2 = {
 };
 
 export const FOOTER_H = 56;
+
+export const APARTAME_FORMAT = "tcarta-apartame";
+export const QUARTER_APARTAME_FORMAT = "cuarto-apartame";
+export const APARTAME_SIZES = {
+  [APARTAME_FORMAT]: "tcarta",
+  [QUARTER_APARTAME_FORMAT]: "cuarto",
+};
+export const LETTER_QUANTITY_LIMIT = 36;
+export const COMPARATIVE_QUANTITY_KEY = /^(.+)-(pescante|tcarta|tcarta-apartame|media|cuarto|cuarto-apartame|octavo|tresxdos)$/s;

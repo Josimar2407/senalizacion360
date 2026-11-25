@@ -6,6 +6,8 @@ import NumberInput from '../components/NumberInput';
 import usePreserveScrollOnDeps from '../hooks/usePreserveScrollOnDeps';
 import { fmtDmy, vigenciaUnificada, toDate } from '../utils/dateUtils';
 import { extractSinglePercent } from '../utils/formatUtils';
+import { APARTAME_FORMAT, LETTER_QUANTITY_LIMIT, QUARTER_APARTAME_FORMAT } from '../utils/constants';
+import { getApartameOffer } from '../utils/apartame';
 
 function normalizeEANLocal(raw) {
   const digits = String(raw || '').replace(/\D/g, '');
@@ -87,6 +89,7 @@ export default function Screen3({
   const { runScrollSafe } = usePreserveScrollOnDeps(listRef, [mats.length]);
 
   const [activeModalMaterial, setActiveModalMaterial] = useState(null);
+  const activeApartame = activeModalMaterial && getApartameOffer(activeModalMaterial);
 
   const loadMore = () => runScrollSafe(() => {
     if (limitP3 < visibleMaterialsAll.length) {
@@ -96,9 +99,9 @@ export default function Screen3({
 
   const FORMATS = [
     { key: 'pescante', label: 'Pescante' },
-    { key: 'tcarta',   label: 'T/Carta'  },
+    { key: 'tcarta',   label: 'Carta completa', apartameFormat: APARTAME_FORMAT },
     { key: 'media',    label: '1/2 Carta' },
-    { key: 'cuarto',   label: '1/4 Carta' },
+    { key: 'cuarto',   label: '1/4 Carta', apartameFormat: QUARTER_APARTAME_FORMAT },
     { key: 'octavo',   label: '1/8 Carta' },
     { key: 'tresxdos', label: '3x2'      },
   ];
@@ -281,6 +284,12 @@ export default function Screen3({
     .mini-vig { font-weight: 700; color: #000; text-align: center; white-space: nowrap; margin-bottom: 2px; letter-spacing: -0.2px; }
 
     .format-input-area { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+    .apartame-capture {
+      width: 100%; margin-top: 8px; padding-top: 12px; border-top: 1px solid #cbd5e1;
+      display: grid; justify-items: center; gap: 6px;
+    }
+    .apartame-availability { margin: 0; font-size: 0.85rem; color: #334155; }
+    .apartame-availability.warning { color: #9a3412; }
     .input-label { font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
   `;
 
@@ -355,10 +364,10 @@ export default function Screen3({
             const headRaw = getHeaderFromPromo(m.promoG);
 
             // ✨ Validación lógica para verificar si se solicitó algún formato en este material
-            const isRequested = FORMATS.some(f => {
-              const val = qtyP3[`${mKey}-${f.key}`];
-              return val !== undefined && val !== "" && Number(val) > 0;
-            });
+            const isRequested = FORMATS.some(({ key, apartameFormat }) =>
+              Number(qtyP3[`${mKey}-${key}`]) > 0 ||
+              (apartameFormat && Number(qtyP3[`${mKey}-${apartameFormat}`]) > 0)
+            );
 
             return (
               <div className="sign-card" key={mKey}>
@@ -448,9 +457,14 @@ export default function Screen3({
 
               {/* Carrusel de Hojas */}
               <div className="formats-carousel">
-                {FORMATS.map(({ key, label }) => {
+                {FORMATS.map(({ key, label, apartameFormat }) => {
                   const kk = `${activeModalMaterial.mKey}-${key}`;
-                  const v  = qtyP3[kk] || "";
+                  const isFullLetter = key === 'tcarta';
+                  const v = isFullLetter ? qtyP3[kk] ?? 0 : qtyP3[kk] || "";
+                  const availabilityId = isFullLetter ? 'apartame-availability' : 'cuarto-apartame-availability';
+                  const normalLabel = isFullLetter ? 'Carta comparativa normal' : '1/4 de carta normal';
+                  const apartameLabel = isFullLetter ? 'Carta con Apartame' : '1/4 de carta con Apartame';
+                  const rangeLabel = isFullLetter ? ` (0 a ${LETTER_QUANTITY_LIMIT})` : '';
                   const config = getFormatConfig(key);
                   const dynamicSize = getDynamicFontSize(activeModalMaterial.finalTitle, config.count);
 
@@ -497,14 +511,33 @@ export default function Screen3({
                       </div>
 
                       <div className="format-input-area">
-                        <div className="input-label">Cantidad</div>
+                        <div className="input-label">
+                          {apartameFormat ? `${normalLabel}${rangeLabel}` : 'Cantidad'}
+                        </div>
                         <NumberInput
                           value={v}
                           onChange={(nv) => onQtyP3(activeModalMaterial.mKey, key, nv)}
                           maxDigits={2}
                           width={80}
-                          ariaLabel={`Cantidad ${label}`}
+                          ariaLabel={apartameFormat ? `Cantidad ${normalLabel.charAt(0).toLowerCase()}${normalLabel.slice(1)}` : `Cantidad ${label}`}
                         />
+                        {apartameFormat && (
+                          <div className="apartame-capture">
+                            <div className="input-label">{apartameLabel}{rangeLabel}</div>
+                            <NumberInput
+                              value={qtyP3[`${activeModalMaterial.mKey}-${apartameFormat}`] ?? 0}
+                              onChange={(nv) => onQtyP3(activeModalMaterial.mKey, apartameFormat, nv)}
+                              maxDigits={2}
+                              width={80}
+                              ariaLabel={`Cantidad ${apartameLabel.charAt(0).toLowerCase()}${apartameLabel.slice(1)}`}
+                              ariaDescribedBy={availabilityId}
+                              disabled={Boolean(activeApartame.issue)}
+                            />
+                            <p id={availabilityId} className={`apartame-availability${activeApartame.issue ? ' warning' : ''}`}>
+                              {activeApartame.issue || `Anticipo $${activeApartame.deposit.toLocaleString('es-MX')}`}
+                            </p>
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

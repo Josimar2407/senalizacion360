@@ -12,7 +12,8 @@ import Screen4 from './screens/Screen4';
 import ScreenPrint from './screens/ScreenPrint';
 
 // Utils / constants
-import { IDX, SHEET_P2, SHEET_P3, HEADERS_P2 } from './utils/constants';
+import { IDX, APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
+import { getApartameOffer } from './utils/apartame';
 import { toNum, cleanGenericBody, stripLeadingPercent } from './utils/formatUtils';
 import { fmtDmy, toDate, fechaNombreArchivoLocal, vigenciaUnificada } from './utils/dateUtils';
 import { saveStateRaw, loadState, clearState, useDebouncedEffect } from './utils/storage';
@@ -199,7 +200,18 @@ export default function App(){
 
   // ---------------- Handlers de UI y captura --------------------------------
   const onQtyP2 = (key, val) =>     setQtyP2(prev => ({...prev, [key]: val}));  // "5", "10" o "" (Ajuste 1)
-  const onQtyP3 = (mKey, size, val)=>   setQtyP3(p=> ({...p, [`${mKey}-${size}`]: Number(val||0)}));
+  const onQtyP3 = (mKey, format, val) => {
+    const apartameSize = APARTAME_SIZES[format];
+    const captured = Number(val || 0);
+    const qty = (apartameSize ?? format) === 'tcarta'
+      ? Math.min(LETTER_QUANTITY_LIMIT, Math.max(0, captured))
+      : captured;
+    if (apartameSize && qty > 0) {
+      const material = materials.find(m => `${m.dept}::${m.promoG}::${m.ean}` === mKey);
+      if (!material || getApartameOffer(material).issue) return;
+    }
+    setQtyP3(prev => ({ ...prev, [`${mKey}-${format}`]: qty }));
+  };
   const toggleDept = (code)=> setSelectedDepts(prev=> prev.includes(code)? prev.filter(c=> c!==code) : [...prev, code]);
   const onReset = ()=>{
     if(!window.confirm('¿Seguro que quieres reiniciar? Esto borrará lo capturado.')) return;
@@ -224,6 +236,7 @@ export default function App(){
   // ---------------- EXPORTACIÓN: Vista de Impresión -------------------------
   const onExport = () => {
   const items = [];
+  const skippedApartame = [];
 
   // === P2 → Tarjetas genéricas ===
   Object.entries(qtyP2).forEach(([k, v]) => {
@@ -244,7 +257,9 @@ export default function App(){
   // P2 normalmente no tiene precios (solo nombre + vigencia)
   items.push({
     id: `${promoKey}::${size}`,
+    kind: "generic",
     title,
+    ...((size === "pescante" || size === "tcarta") && { description: gen }),
     subtitle,
     size,
     qty: n,
@@ -256,16 +271,25 @@ export default function App(){
       const n = Number(v || 0);
       if (n <= 0) return;
 
-      const mm = k.match(/^(.+)-(pescante|tcarta|media|cuarto|octavo|tresxdos)$/);
+      const mm = k.match(COMPARATIVE_QUANTITY_KEY);
       if (!mm) return;
-      const mKey = mm[1],
-      size = mm[2];
+      const [, mKey, format] = mm;
       const m = (materials || []).find(
       (x) => `${x.dept}::${x.promoG}::${x.ean}` === mKey
       );
       if (!m) return;
 
       const title = getCanonical(m.descH); // comparativo = H
+      const size = APARTAME_SIZES[format] ?? format;
+      const isApartame = size !== format;
+      const usesReferenceTitle = size === "tcarta" || size === "cuarto";
+      const canonKey = m.ean || m.descH;
+      const letterTitle = usesReferenceTitle && getCanonical(canonKey);
+      const apartame = isApartame ? getApartameOffer(m) : null;
+      if (apartame?.issue) {
+        skippedApartame.push({ id: k, title, issue: apartame.issue });
+        return;
+      }
       const subtitle = vigenciaUnificada(
       fmtDmy(toDate(m.vigDesde)),
       fmtDmy(toDate(m.vigHasta))
@@ -276,7 +300,9 @@ export default function App(){
       const precioPromocion = m.precioPromocion ?? null;
 
       items.push({
-      id: `${mKey}-${size}`,
+      id: k,
+      kind: "comparative",
+      template: isApartame ? "apartame" : "standard",
       title,
       subtitle,
       size,
@@ -284,10 +310,12 @@ export default function App(){
       percent,
       precioRegular,
       precioPromocion,
+      ...(usesReferenceTitle && { description: letterTitle && letterTitle !== canonKey ? letterTitle : m.descH }),
+      ...(isApartame && { anticipo: apartame.deposit }),
       });
     });
 
-    setPrintBatch({ items });
+    setPrintBatch({ items, skippedApartame });
     setScreen(5);
   };
 
@@ -315,7 +343,7 @@ export default function App(){
       </header>
 
       {/* main con padding inferior = alto del footer para evitar “brinco” móvil */}
-      <main style={{ minHeight:'100dvh', paddingBottom:`calc(${FOOTER_H}px + env(safe-area-inset-bottom))` }}>
+      <main className={screen === 5 ? 'print-main' : undefined} style={{ minHeight:'100dvh', paddingBottom:`calc(${FOOTER_H}px + env(safe-area-inset-bottom))` }}>
         <AnimatePresence mode='wait' custom={direction}>
           {screen===1 && (
             <motion.div key='s1' custom={direction} variants={variants} initial='enter' animate='center' exit='exit'>
