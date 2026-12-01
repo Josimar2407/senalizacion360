@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 
+const STEPS_PER_PIXEL = 4;
+
 export function useFitSignText(text, maxSize) {
   const areaRef = useRef(null);
   const textRef = useRef(null);
@@ -14,17 +16,19 @@ export function useFitSignText(text, maxSize) {
       if (!clientWidth || !clientHeight) return;
 
       let min = 1;
-      let max = maxSize;
+      let max = Math.floor(maxSize * STEPS_PER_PIXEL);
       while (min <= max) {
-        const size = Math.floor((min + max) / 2);
-        heading.style.fontSize = `${size}px`;
-        if (heading.scrollWidth <= clientWidth && heading.getBoundingClientRect().height <= clientHeight) {
-          min = size + 1;
+        const step = Math.floor((min + max) / 2);
+        heading.style.fontSize = `${step / STEPS_PER_PIXEL}px`;
+        const bounds = heading.getBoundingClientRect();
+        if (Math.max(bounds.width, heading.scrollWidth) <= clientWidth + 0.5 &&
+            Math.max(bounds.height, heading.scrollHeight) <= clientHeight + 0.5) {
+          min = step + 1;
         } else {
-          max = size - 1;
+          max = step - 1;
         }
       }
-      heading.style.fontSize = `${Math.max(1, max)}px`;
+      heading.style.fontSize = `${Math.max(1, max) / STEPS_PER_PIXEL}px`;
     };
 
     fitText();

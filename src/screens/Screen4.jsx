@@ -1,68 +1,99 @@
-import React, { useState } from 'react';
+import React from 'react';
 
-export default function Screen4(){
-  // Cambia por tu número en formato internacional sin signos. Ej: México 52 + 10 dígitos
-  const WHATS_TARGET = '521234567890'; // <-- pon aquí tu número
+const CONTACT_REASONS = [
+  'Reportar un hallazgo',
+  'Enviar una sugerencia',
+  'Contactar al desarrollador',
+];
 
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [msg, setMsg] = useState('');
+const fieldStyle = {
+  boxSizing: 'border-box',
+  width: '100%',
+  minHeight: 44,
+  padding: '9px 12px',
+  border: '1px solid #94a3b8',
+  borderRadius: 8,
+  background: '#fff',
+  color: '#0f172a',
+  font: 'inherit',
+  fontSize: 16,
+};
 
-  const onSubmit = (e)=>{
-    e.preventDefault();
-    // Armamos un texto claro con los tres campos
-    const text = `Hola, soy ${name || '(sin nombre)'} (${phone || 's/tel'}).\nQuiero información:\n${msg || '(sin mensaje)'}`
-    // Abrimos WhatsApp Web / App en nueva pestaña con el mensaje precargado
-    const url = `https://wa.me/${WHATS_TARGET}?text=${encodeURIComponent(text)}`;
+const labelStyle = { display: 'grid', gap: 6, fontSize: 14, fontWeight: 600 };
+
+export default function Screen4() {
+  const onSubmit = (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const description = fields.get('description').trim();
+
+    if (!description) {
+      const field = form.elements.namedItem('description');
+      field.setCustomValidity('Escribe una descripción del mensaje.');
+      field.reportValidity();
+      return;
+    }
+
+    const message = [
+      'Mensaje desde Señalización 360',
+      `Motivo: ${fields.get('reason')}`,
+      `Remitente: ${fields.get('name').trim() || 'Sin nombre'}`,
+      'Descripción:',
+      description,
+    ].join('\n');
+    const url = `https://wa.me/529631471214?text=${encodeURIComponent(message)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   return (
-    <div className='p-4' style={{ minHeight: 'calc(100vh - 56px)' }}>
-      <h2 style={{margin:'6px 0', fontSize:16, fontWeight:800}}>Contacto</h2>
-      <p style={{color:'#475569', marginTop:0}}>Envíanos un mensaje y te respondemos por WhatsApp.</p>
+    <div style={{ padding: 'clamp(16px, 4vw, 32px)' }}>
+      <section aria-labelledby="contact-title" style={{
+        maxWidth: 520, margin: '0 auto', padding: 'clamp(16px, 4vw, 28px)',
+        background: '#fff', border: '1px solid #e2e8f0', borderRadius: 16, color: '#0f172a',
+      }}>
+        <h2 id="contact-title" style={{ margin: '0 0 20px', fontSize: 22 }}>Contacto</h2>
 
-      <form onSubmit={onSubmit} style={{marginTop:12, maxWidth: 520}}>
-        <label style={{display:'block', fontSize:12, color:'#64748b'}}>Nombre</label>
-        <input
-          value={name}
-          onChange={(e)=> setName(e.target.value)}
-          required
-          placeholder='Tu nombre'
-          style={{width:'100%', border:'1px solid #e5e7eb', borderRadius:8, padding:'8px 10px'}}
-        />
+        <form onSubmit={onSubmit} style={{ display: 'grid', gap: 16 }}>
+          <label style={labelStyle}>
+            Motivo de contacto
+            <select name="reason" defaultValue="" required style={fieldStyle}>
+              <option value="" disabled>Selecciona un motivo</option>
+              {CONTACT_REASONS.map((reason) => <option key={reason}>{reason}</option>)}
+            </select>
+          </label>
 
-        <label style={{display:'block', fontSize:12, color:'#64748b', marginTop:12}}>Teléfono</label>
-        <input
-          value={phone}
-          onChange={(e)=> setPhone(e.target.value)}
-          placeholder='Tu teléfono'
-          style={{width:'100%', border:'1px solid #e5e7eb', borderRadius:8, padding:'8px 10px'}}
-        />
+          <label style={labelStyle}>
+            Nombre (opcional)
+            <input name="name" autoComplete="name" style={fieldStyle} />
+          </label>
 
-        <label style={{display:'block', fontSize:12, color:'#64748b', marginTop:12}}>Mensaje</label>
-        <textarea
-          value={msg}
-          onChange={(e)=> setMsg(e.target.value)}
-          placeholder='Escribe tu consulta…'
-          rows={4}
-          style={{width:'100%', border:'1px solid #e5e7eb', borderRadius:8, padding:'8px 10px'}}
-        />
+          <label style={labelStyle}>
+            Descripción del mensaje
+            <textarea
+              name="description"
+              rows={4}
+              required
+              onInput={(event) => event.currentTarget.setCustomValidity('')}
+              style={{ ...fieldStyle, resize: 'vertical' }}
+            />
+          </label>
 
-        <div style={{marginTop:14}}>
-          <button
-            type='submit'
-            className='px-4 py-2 rounded'
-            style={{ background:'#16a34a', color:'#fff', border:0, fontWeight:700 }}
-          >
+          <button type="submit" aria-describedby="contact-whatsapp-note" style={{
+            minHeight: 48, border: 0, borderRadius: 8, padding: '10px 16px',
+            background: '#166534', color: '#fff', font: 'inherit', fontWeight: 700, cursor: 'pointer',
+          }}>
             Enviar por WhatsApp
           </button>
-        </div>
+          <p id="contact-whatsapp-note" style={{ margin: 0, color: '#475569', fontSize: 14 }}>
+            Revisa el mensaje y confirma el envío en WhatsApp.
+          </p>
+        </form>
 
-        <p style={{color:'#94a3b8', fontSize:12, marginTop:8}}>
-          * Para enviar automáticamente sin abrir WhatsApp se requiere la API Business y un backend.
+        <p style={{ margin: '24px 0 0', paddingTop: 12, borderTop: '1px solid #e2e8f0', color: '#64748b', fontSize: 13 }}>
+          Desarrollado por Josimar Domínguez Ramos · SGC
         </p>
-      </form>
+      </section>
     </div>
   );
 }

@@ -1,55 +1,62 @@
 .generic-sign {
   display: grid;
-  grid-template-rows: 2% 71% 2% 6% 4% 6.7% 8.3%;
+  grid-template: 0 74% 2% 6% 4% 6.7% 7.3% / minmax(0, 1fr);
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding-inline: 0.4in;
   background: #fff;
   color: #000;
-  font-family: Arial, Helvetica, sans-serif;
   text-align: center;
 }
 
-.generic-sign__title-area {
-  grid-row: 2;
+.generic-sign__title-area,
+.generic-sign__notice,
+.generic-sign__validity {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
-  min-width: 0;
-  min-height: 0;
 }
+
+.generic-sign__title-area { grid-row: 2; }
+
+.generic-sign--comparative {
+  grid-template-rows: 0 51% 1% 28% 6% 6.7% 7.3%;
+}
+
+.generic-sign__prices {
+  grid-row: 4;
+  display: grid;
+  grid-template: 44% 56% / minmax(0, 1fr);
+  font-weight: 700;
+}
+
+.generic-sign__prices .promo-row { grid-row: 2; }
+.generic-sign--comparative .generic-sign__notice { grid-row: 5; }
 
 .generic-sign__title {
   width: 100%;
-  font-family: "Avenir Next LT Pro Bold", "AvenirNext LT Pro Bold", "Avenir Next", Arial, sans-serif;
   font-size: 80pt;
   font-weight: 700;
   line-height: 1.1;
   text-transform: uppercase;
   text-wrap: balance;
   white-space: pre-line;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  hyphens: none;
 }
 
 .generic-sign__notice,
 .generic-sign__validity {
-  align-self: center;
   line-height: 1.1;
   font-weight: 700;
 }
 
 .generic-sign__notice {
   grid-row: 4;
-  font-size: 24pt;
 }
 
 .generic-sign__validity {
   grid-row: 6;
-  font-size: 28pt;
-}
-
-.generic-sign__validity--long {
-  font-size: 20pt;
 }
 
 .generic-sign__cut {

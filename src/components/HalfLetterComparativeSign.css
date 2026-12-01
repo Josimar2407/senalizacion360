@@ -1,0 +1,42 @@
+.half-letter-comparative {
+  display: grid;
+  grid-template: 36% 23% 12% 15% 7% 7% / minmax(0, 1fr);
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0.18in 0.25in;
+  background: #fff;
+  color: #0d0d0d;
+  font-weight: 700;
+  text-align: center;
+}
+
+.half-letter-comparative__band,
+.half-letter-comparative__header {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.half-letter-comparative__band { place-items: center; }
+
+.half-letter-comparative__header {
+  border-bottom: 0.5pt solid #777;
+}
+
+.half-letter-comparative__header--discount {
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding-bottom: 0.06in;
+}
+
+.half-letter-comparative__heading { line-height: 1; white-space: nowrap; }
+.half-letter-comparative__heading sup { font-size: 0.43em; }
+.half-letter-comparative__discount { font-size: 30px; line-height: 1; }
+
+.half-letter-comparative__title {
+  width: 100%;
+  line-height: 1.08;
+  text-transform: uppercase;
+  text-wrap: balance;
+  white-space: pre-line;
+  overflow-wrap: normal;
+  hyphens: none;
+}

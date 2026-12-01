@@ -1,6 +1,6 @@
 // src/utils/excelUtils.js
 import * as XLSX from "xlsx";
-import { HEADERS_P2, SHEET_P2, SHEET_P3 } from "./constants";
+import { COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, HEADERS_P2, SHEET_P2, SHEET_P3 } from "./constants";
 import { toNum, fmt2Dec } from "./formatUtils";
 import { vigenciaUnificada, fechaNombreArchivoLocal, fmtDmy, toDate } from "./dateUtils";
 
@@ -17,13 +17,13 @@ export function exportExcel({
   const headerP2 = [
     "Departamento", "Promoción", "Vigencia",
     HEADERS_P2.pescante, HEADERS_P2.tcarta, HEADERS_P2.media,
-    HEADERS_P2.cuarto, HEADERS_P2.octavo, HEADERS_P2.tresxdos,
+    HEADERS_P2.cuarto, HEADERS_P2.tresxdos,
   ];
 
   const mapP2 = new Map();
   Object.entries(qtyP2 || {}).forEach(([k, v]) => {
     const n = toNum(v); if (n <= 0) return;
-    const mm = k.match(/^([^:]+)::(.+?)::(pescante|tcarta|media|cuarto|octavo|tresxdos)$/);
+    const mm = k.match(GENERIC_QUANTITY_KEY);
     if (!mm) return;
     const dept = mm[1], gen = mm[2], size = mm[3];
     const promoKey = `${dept}::${gen}`;
@@ -43,7 +43,7 @@ export function exportExcel({
         deptLabel,
         gen, // se conserva “tal cual” como te funcionaba
         vig,
-        sizes: { pescante: 0, tcarta: 0, media: 0, cuarto: 0, octavo: 0, tresxdos: 0 },
+        sizes: { pescante: 0, tcarta: 0, media: 0, cuarto: 0, tresxdos: 0 },
       });
     }
     mapP2.get(promoKey).sizes[size] += n;
@@ -52,20 +52,20 @@ export function exportExcel({
   const rowsP2 = Array.from(mapP2.values()).map((r) => [
     r.deptLabel, r.gen, r.vig,
     r.sizes.pescante, r.sizes.tcarta, r.sizes.media,
-    r.sizes.cuarto, r.sizes.octavo, r.sizes.tresxdos,
+    r.sizes.cuarto, r.sizes.tresxdos,
   ]);
 
   const wsP2 = XLSX.utils.aoa_to_sheet([headerP2, ...rowsP2]);
   wsP2["!cols"] = [
     { wch: 26 }, { wch: 60 }, { wch: 44 },
-    { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 8 },
+    { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 8 },
   ];
-  wsP2["!autofilter"] = { ref: `A1:I${rowsP2.length + 1}` };
+  wsP2["!autofilter"] = { ref: wsP2["!ref"] };
 
   /* ========================= Hoja 2: Comparativos (P3) ======================= */
   const headerP3 = [
     "Departamento","Comparativo","Descuento (%)","Precio Regular","Precio Promoción","Vigencia",
-    HEADERS_P2.pescante, HEADERS_P2.tcarta, HEADERS_P2.media, HEADERS_P2.cuarto, HEADERS_P2.octavo, HEADERS_P2.tresxdos,
+    HEADERS_P2.pescante, HEADERS_P2.tcarta, HEADERS_P2.media, HEADERS_P2.cuarto, HEADERS_P2.tresxdos,
   ];
 
   const matIndex = new Map();
@@ -77,8 +77,8 @@ export function exportExcel({
   const mapP3 = new Map();
   Object.entries(qtyP3 || {}).forEach(([k, v]) => {
     const n = toNum(v); if (n <= 0) return;
-    const mm = k.match(/^(.+)-(pescante|tcarta|media|cuarto|octavo|tresxdos)$/);
-    if (!mm) return;
+    const mm = k.match(COMPARATIVE_QUANTITY_KEY);
+    if (!mm || !HEADERS_P2[mm[2]]) return;
 
     const mKey = mm[1], size = mm[2];
     const m = matIndex.get(mKey); if (!m) return;
@@ -101,7 +101,7 @@ export function exportExcel({
         precioRegular: m.precioRegular,
         precioPromocion: m.precioPromocion,
         vig,
-        sizes: { pescante: 0, tcarta: 0, media: 0, cuarto: 0, octavo: 0, tresxdos: 0 },
+        sizes: { pescante: 0, tcarta: 0, media: 0, cuarto: 0, tresxdos: 0 },
       });
     }
     mapP3.get(mKey).sizes[size] += n;
@@ -109,7 +109,7 @@ export function exportExcel({
 
   const rowsP3 = Array.from(mapP3.values()).map((r) => [
     r.deptLabel, r.promoH, r.descuentoPct, r.precioRegular, r.precioPromocion, r.vig,
-    r.sizes.pescante, r.sizes.tcarta, r.sizes.media, r.sizes.cuarto, r.sizes.octavo, r.sizes.tresxdos,
+    r.sizes.pescante, r.sizes.tcarta, r.sizes.media, r.sizes.cuarto, r.sizes.tresxdos,
   ]);
 
   /* ========================= Libro y guardado =============================== */
@@ -120,9 +120,9 @@ export function exportExcel({
     const wsP3 = XLSX.utils.aoa_to_sheet([headerP3, ...rowsP3]);
     wsP3["!cols"] = [
       { wch: 26 }, { wch: 64 }, { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 36 },
-      { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 8 },
+      { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 8 },
     ];
-    wsP3["!autofilter"] = { ref: `A1:L${rowsP3.length + 1}` };
+    wsP3["!autofilter"] = { ref: wsP3["!ref"] };
     XLSX.utils.book_append_sheet(wb, wsP3, SHEET_P3);
   }
 

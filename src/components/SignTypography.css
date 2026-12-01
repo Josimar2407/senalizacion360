@@ -1,0 +1,28 @@
+/* Usa Avenir instalado localmente. Arial conserva un respaldo legible sin distribuir fuentes. */
+.generic-sign,
+.full-letter-sign,
+.half-letter-comparative,
+.quarter-letter-sign {
+  font-family: "Avenir Next LT Pro Condensed", "AvenirNext LT Pro Condensed",
+    "Avenir Next LT Pro Bold", "AvenirNext LT Pro Bold", Arial, sans-serif;
+}
+
+.raised-cent-price {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.04em;
+  font-size: 84pt;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.raised-cent-price__label {
+  margin-inline-end: 0.18em;
+  padding-top: 0.15em;
+  font-size: 0.37em;
+}
+
+.raised-cent-price sup {
+  padding-top: 0.06em;
+  font-size: 0.46em;
+}

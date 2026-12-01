@@ -12,9 +12,9 @@ import Screen4 from './screens/Screen4';
 import ScreenPrint from './screens/ScreenPrint';
 
 // Utils / constants
-import { IDX, APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
+import { IDX, APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
 import { getApartameOffer } from './utils/apartame';
-import { toNum, cleanGenericBody, stripLeadingPercent } from './utils/formatUtils';
+import { toNum, cleanGenericBody, getComparativePromotionPercent, stripLeadingPercent } from './utils/formatUtils';
 import { fmtDmy, toDate, fechaNombreArchivoLocal, vigenciaUnificada } from './utils/dateUtils';
 import { saveStateRaw, loadState, clearState, useDebouncedEffect } from './utils/storage';
 import { loadCatalog, upsertCatalog } from './utils/catalog';
@@ -84,6 +84,7 @@ export default function App(){
     const data = await file.arrayBuffer();
     const wb = XLSX.read(data, { type:'array' });
     const ws = wb.Sheets[wb.SheetNames[0]];
+    const { s: firstCell } = XLSX.utils.decode_range(ws['!ref'] || 'A1');
     // header:1 devuelve AOA, defval:'' evita undefined
     const aoa = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
     const body = (aoa||[]).slice(1); // quita encabezado
@@ -103,11 +104,14 @@ export default function App(){
 
     // 2) Materiales (respeta Ajuste 2/3: AA como total, si no, suma Bodega+Piso+Ext)
     const mats = body
-      .map(r=>{
+      .map((r, index)=>{
         const dept   = String(r[IDX.DEPT] ?? '').trim();
         const promoG = String(r[IDX.G_PROMO] ?? '').trim();  // col G (genérico)
         const descH  = String(r[IDX.H_DESC] ?? '').trim();   // col H (comparativo)
         if(!dept || !promoG) return null;
+
+        const percentCell = ws[XLSX.utils.encode_cell({ r: firstCell.r + index + 1, c: firstCell.c + IDX.Q_DESC_PCT })];
+        const discountLabel = percentCell?.w?.trim();
 
         const invTotal = (()=>{ // prioriza AA; si 0/empty, calcula manual
           const aa = toNum(r[IDX.AA_TOTAL]);
@@ -129,6 +133,7 @@ export default function App(){
           precioRegular:   r[IDX.O_PREG],
           precioPromocion: r[IDX.P_PPROMO],
           descuentoPct:    r[IDX.Q_DESC_PCT],
+          ...(discountLabel?.endsWith('%') && { discountLabel }),
           centros: r[IDX.W_CENTROS],
           vigDesde: r[IDX.S_VIG_INICIO],
           vigHasta: r[IDX.T_VIG_FIN],
@@ -228,9 +233,9 @@ export default function App(){
     const cat = upsertCatalog(norm, String(canonicalText||'').toUpperCase());
     setCatalog(cat);
   };
-  const getCanonical = (rawPromo)=>{
+  const getCanonical = (rawPromo, fallback)=>{
     const norm = stripLeadingPercent(cleanGenericBody(rawPromo)).toUpperCase();
-    return catalog[norm] || norm;
+    return catalog[norm] || (fallback ?? norm);
   };
 
   // ---------------- EXPORTACIÓN: Vista de Impresión -------------------------
@@ -243,12 +248,11 @@ export default function App(){
       const n = Number(v || 0);
       if (n <= 0) return;
 
-       const mm = k.match(/^([^:]+)::(.+?)::(pescante|tcarta|media|cuarto|octavo|tresxdos)$/);
+       const mm = k.match(GENERIC_QUANTITY_KEY);
        if (!mm) return;
        const dept = mm[1], gen = mm[2], size = mm[3];
        const promoKey = `${dept}::${gen}`;
 
-       const title = getCanonical(gen);
        const subtitle =
        promoDatesG[promoKey]?.desde && promoDatesG[promoKey]?.hasta
            ? vigenciaUnificada(promoDatesG[promoKey]?.desde, promoDatesG[promoKey]?.hasta)
@@ -258,8 +262,8 @@ export default function App(){
   items.push({
     id: `${promoKey}::${size}`,
     kind: "generic",
-    title,
-    ...((size === "pescante" || size === "tcarta") && { description: gen }),
+    title: gen,
+    description: size === "tresxdos" ? getCanonical(gen, gen) : gen,
     subtitle,
     size,
     qty: n,
@@ -279,12 +283,12 @@ export default function App(){
       );
       if (!m) return;
 
-      const title = getCanonical(m.descH); // comparativo = H
+      const title = getCanonical(m.descH, m.descH); // comparativo = H
       const size = APARTAME_SIZES[format] ?? format;
       const isApartame = size !== format;
       const usesReferenceTitle = size === "tcarta" || size === "cuarto";
       const canonKey = m.ean || m.descH;
-      const letterTitle = usesReferenceTitle && getCanonical(canonKey);
+      const letterTitle = usesReferenceTitle && getCanonical(canonKey, canonKey);
       const apartame = isApartame ? getApartameOffer(m) : null;
       if (apartame?.issue) {
         skippedApartame.push({ id: k, title, issue: apartame.issue });
@@ -295,7 +299,9 @@ export default function App(){
       fmtDmy(toDate(m.vigHasta))
       );
 
-      const percent = String(m.descuentoPct ?? "").trim() || null;
+      const percent = size === "media"
+        ? getComparativePromotionPercent(m.promoG, m.discountLabel ?? m.descuentoPct)
+        : String(m.descuentoPct ?? "").trim() || null;
       const precioRegular = m.precioRegular ?? null;
       const precioPromocion = m.precioPromocion ?? null;
 

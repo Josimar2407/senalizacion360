@@ -5,7 +5,6 @@
   background: #fff;
   color: #0d0d0d;
   text-align: center;
-  font-family: "Avenir Next LT Pro Bold", "AvenirNext LT Pro Bold", "Avenir Next", Arial, sans-serif;
   font-weight: 700;
   --title-band: 5% 60%;
   --regular-band: 40% 44%;
@@ -30,8 +29,9 @@
 
 .full-letter-sign__section {
   position: absolute;
-  inset-inline: 0.38in;
+  inset-inline: calc(0.38in * var(--letter-scale, 1));
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
 }
 
@@ -46,27 +46,8 @@
   text-transform: uppercase;
   text-wrap: balance;
   white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.full-letter-sign__price {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.04em;
-  font-size: 84pt;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.full-letter-sign__price-label {
-  margin-inline-end: 0.18em;
-  padding-top: 0.15em;
-  font-size: 0.37em;
-}
-
-.full-letter-sign__price sup {
-  padding-top: 0.06em;
-  font-size: 0.46em;
+  overflow-wrap: normal;
+  hyphens: none;
 }
 
 .full-letter-sign__apartame { inset-block: 72% 17%; }
@@ -89,7 +70,6 @@
   padding-inline: 0.16in;
   background: #000;
   color: #fff;
-  font-family: Arial, sans-serif;
   font-size: 31px;
   line-height: 1;
   text-align: left;
@@ -104,14 +84,10 @@
 
 .full-letter-sign__notice {
   inset-block: var(--notice-band);
-  font-size: 20pt;
+  line-height: 1.1;
 }
 
 .full-letter-sign__validity {
   inset-block: var(--validity-band);
-  font-size: 22pt;
   line-height: 1.1;
 }
-
-.full-letter-sign--generic .full-letter-sign__validity { font-size: 24pt; }
-.full-letter-sign .full-letter-sign__validity--long { font-size: 19pt; }

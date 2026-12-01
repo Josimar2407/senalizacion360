@@ -1,18 +1,8 @@
+import { priceInCents } from "./formatUtils.js";
+export { priceInCents } from "./formatUtils.js";
+
 // Códigos de departamento del catálogo: Bebé, Electrónica, Juguetería y Coleccionables.
 const APARTAME_DEPARTMENTS = new Set(["045", "060", "090", "091", "093"]);
-
-export function priceInCents(value) {
-  let amount = value;
-  if (typeof value === "string") {
-    const text = value.trim();
-    if (!/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return null;
-    amount = Number(text.replace(/[$,\s]/g, ""));
-  }
-  if (typeof amount !== "number") return null;
-
-  const cents = Math.round(amount * 100);
-  return Number.isSafeInteger(cents) && cents > 0 ? cents : null;
-}
 
 export function calculateApartameDeposit(promotionalPrice) {
   const cents = priceInCents(promotionalPrice);

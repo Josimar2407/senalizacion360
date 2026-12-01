@@ -29,9 +29,8 @@ function getFormatConfig(key) {
   switch (key) {
     case 'pescante': return { count: 1, cols: 1, rows: 1 };
     case 'tcarta':   return { count: 1, cols: 1, rows: 1 };
-    case 'media':    return { count: 2, cols: 1, rows: 2 };
+    case 'media':    return { count: 2, cols: 2, rows: 1 };
     case 'cuarto':   return { count: 4, cols: 2, rows: 2 };
-    case 'octavo':   return { count: 8, cols: 2, rows: 4 };
     case 'tresxdos': return { count: 6, cols: 2, rows: 3 }; 
     default:         return { count: 1, cols: 1, rows: 1 };
   }
@@ -102,7 +101,6 @@ export default function Screen3({
     { key: 'tcarta',   label: 'Carta completa', apartameFormat: APARTAME_FORMAT },
     { key: 'media',    label: '1/2 Carta' },
     { key: 'cuarto',   label: '1/4 Carta', apartameFormat: QUARTER_APARTAME_FORMAT },
-    { key: 'octavo',   label: '1/8 Carta' },
     { key: 'tresxdos', label: '3x2'      },
   ];
 
@@ -257,6 +255,7 @@ export default function Screen3({
       width: 130px; height: 168px; background: #fff; border: 1px solid #cbd5e1; box-shadow: 2px 2px 6px rgba(0,0,0,0.1);
       padding: 4px; display: grid; gap: 4px; margin-bottom: 16px;
     }
+    .page-sheet--half { width: 168px; height: 130px; }
 
     .mini-sign-mockup {
       border: 1px solid #ef4444; border-radius: 2px; overflow: hidden; display: flex; flex-direction: column; background: #fff;
@@ -349,7 +348,7 @@ export default function Screen3({
             const titleRaw = String(m.descH || '').trim();
             
             const canonKey = m.ean ? String(m.ean).trim() : titleRaw; 
-            let titleShown = getCanonical(canonKey);
+            let titleShown = getCanonical(canonKey, titleRaw);
             
             if (!titleShown || titleShown === canonKey) {
               titleShown = titleRaw;
@@ -472,7 +471,7 @@ export default function Screen3({
                     <div className="format-slide" key={kk}>
                       <div className="format-slide-title">{label}</div>
                       
-                      <div className="page-sheet" style={{ gridTemplateColumns: `repeat(${config.cols}, 1fr)`, gridTemplateRows: `repeat(${config.rows}, 1fr)` }}>
+                      <div className={`page-sheet${key === 'media' ? ' page-sheet--half' : ''}`} style={{ gridTemplateColumns: `repeat(${config.cols}, 1fr)`, gridTemplateRows: `repeat(${config.rows}, 1fr)` }}>
                         {Array.from({ length: config.count }).map((_, i) => (
                           <div className="mini-sign-mockup" key={i}>
                             

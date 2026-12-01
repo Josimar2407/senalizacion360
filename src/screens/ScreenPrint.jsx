@@ -1,10 +1,17 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import GenericSign from "../components/GenericSign";
 import FullLetterSign from "../components/FullLetterSign";
+import HalfLetterComparativeSign from "../components/HalfLetterComparativeSign";
 import QuarterLetterSign from "../components/QuarterLetterSign";
+import RaisedCentPrice from "../components/RaisedCentPrice";
+import { useFitSignText } from "../hooks/useFitSignText";
+import { priceInCents } from "../utils/apartame";
 import { APARTAME_FORMAT } from "../utils/constants";
+import { cleanGenericDescription, extractSinglePercent, fmtMXN } from "../utils/formatUtils";
+import "../components/SignTypography.css";
 
 const COMPARATIVE_QUARTER = "cuarto-comparativo";
+const COMPARATIVE_HALF = "media-comparativa";
 
 const CAPACITY = {
   pescante: 1,
@@ -12,54 +19,36 @@ const CAPACITY = {
   [APARTAME_FORMAT]: 1,
   tresxdos: 6,
   media: 2,
+  [COMPARATIVE_HALF]: 2,
   cuarto: 4,
   [COMPARATIVE_QUARTER]: 4,
-  octavo: 8,
 };
 
 const SIZE_LABEL = {
   pescante: "Pescante",
   tcarta: "T/Carta",
   [APARTAME_FORMAT]: "Carta con Apartame",
-  media: "1/2 Carta",
+  media: "1/2 Carta genérica",
+  [COMPARATIVE_HALF]: "1/2 Carta comparativa",
   cuarto: "1/4 Carta",
   [COMPARATIVE_QUARTER]: "1/4 Carta comparativa",
-  octavo: "1/8 Carta",
   tresxdos: "3x2",
 };
 
 function formatPrice(val) {
   if (val === null || val === undefined || val === '') return '';
-  const num = parseFloat(val);
+  const cents = priceInCents(val);
+  const num = cents === null ? Number(val) : cents / 100;
   return isNaN(num) ? val : num.toFixed(2);
 }
 
 function getPercentFromItem(it) {
+  if (it.kind === "comparative" && it.size === "media") return it.percent;
   if (it?.percent) {
     const m = String(it.percent).match(/(\d{1,3})/);
     if (m) return Number(m[1]);
   }
-  const n = String(it?.title || "").match(/(\d{1,3})\s*%/);
-  return n ? Number(n[1]) : null;
-}
-
-// ✨ RECUPERADA: Función que calcula el tamaño de letra según el número de letras
-function getDynamicTitleSizeNum(text, hasPrices) {
-  const len = (text || "").length;
-  
-  if (!hasPrices) {
-    // Si viene de P2 (Genéricos) -> Espacio del 90% disponible
-    if (len < 15) return 150;
-    if (len < 30) return 140;
-    if (len < 55) return 110;
-    return 40;
-  } else {
-    // Si viene de P3 (Comparativos con Precios) -> Espacio del 55% disponible
-    if (len < 15) return 155;
-    if (len < 30) return 137;
-    if (len < 55) return 100;
-    return 26;
-  }
+  return extractSinglePercent(it?.title);
 }
 
 function explodeTiles(items) {
@@ -90,7 +79,7 @@ function paginateByCapacity(tiles, size) {
   const cap = CAPACITY[size] || 1;
   const byGroup = new Map();
   for (const t of tiles) {
-    const k = t.groupKey || "OFERTA";
+    const k = isHalfLetter(size) ? size : t.groupKey || "OFERTA";
     if (!byGroup.has(k)) byGroup.set(k, []);
     byGroup.get(k).push(t);
   }
@@ -103,8 +92,15 @@ function paginateByCapacity(tiles, size) {
   return pages;
 }
 
+const isHalfLetter = (size) => size === "media" || size === COMPARATIVE_HALF;
+const isLandscape = (size) => size === "pescante" || isHalfLetter(size);
+
 function getPageFormat(item) {
-  return item.size === "cuarto" && item.kind === "comparative" ? COMPARATIVE_QUARTER : item.size;
+  if (item.kind === "comparative") {
+    if (item.size === "cuarto") return COMPARATIVE_QUARTER;
+    if (item.size === "media") return COMPARATIVE_HALF;
+  }
+  return item.size;
 }
 
 function generarPlanDeImpresion(items) {
@@ -115,9 +111,9 @@ function generarPlanDeImpresion(items) {
     if (qty <= 0) return;
     const formato = it.template === "apartame" && it.size === "tcarta" ? APARTAME_FORMAT : getPageFormat(it);
     const pct = getPercentFromItem(it);
-    const cabecera = pct ? `${pct}% de descuento` : 'OFERTA / SIN DESCUENTO';
+    const cabecera = isHalfLetter(formato) ? "MEDIA CARTA" : pct ? `${pct}% de descuento` : 'OFERTA / SIN DESCUENTO';
     if (!agrupado[cabecera]) {
-      agrupado[cabecera] = { pescante: 0, tcarta: 0, [APARTAME_FORMAT]: 0, media: 0, cuarto: 0, [COMPARATIVE_QUARTER]: 0, octavo: 0, tresxdos: 0 };
+      agrupado[cabecera] = {};
     }
     agrupado[cabecera][formato] = (agrupado[cabecera][formato] || 0) + qty;
     if (formato === COMPARATIVE_QUARTER && it.template === "apartame") {
@@ -148,53 +144,70 @@ function generarPlanDeImpresion(items) {
   return planAgrupado;
 }
 
-function SignContent({ tile }) {
-  const hasPrices = tile?.precioRegular != null || tile?.precioPromocion != null;
-  const dynamicSize = getDynamicTitleSizeNum(tile.title, hasPrices);
-
+function SignPrice({ label, amount, regular = false, scale, standardCurrency = false }) {
+  const basePrice = standardCurrency ? fmtMXN(amount) : formatPrice(amount);
+  const price = standardCurrency || basePrice === '' ? basePrice : `$${basePrice}`;
+  const [areaRef, priceRef] = useFitSignText(price, (regular ? 72 : 102) * scale);
   return (
-    <div className={`sign-inner ${hasPrices ? 'has-prices' : 'no-prices'}`}>
-      {/* Título con tamaño calculado dinámicamente según la cantidad de letras */}
-      <div 
-        className="sign-title clamp-4" 
-        title={tile.title}
-        style={{ fontSize: `calc(${dynamicSize}px * var(--sp-scale))` }}
-      >
-        {tile.title}
-      </div>
-
-      {/* Bloque de Precios (Solo si viene de Comparativos - P3) */}
-      {hasPrices && (
-        <div className="sign-prices-group">
-          <div className="price-row regular-row">
-            <span className="price-label">DE: </span>
-            <span className="regular">${formatPrice(tile.precioRegular)}</span>
-          </div>
-          <div className="price-row promo-row">
-            <span className="price-label">A: </span>
-            <span className="promo">${formatPrice(tile.precioPromocion)}</span>
-          </div>
-        </div>
-      )}
-
-      {/* Vigencia fija al fondo */}
-      {tile.subtitle && (
-        <div className="sign-vigencia">
-          <span className="clamp-2" title={tile.subtitle}>
-            {tile.subtitle}
-          </span>
+    <div className={`sign-band ${regular ? 'regular-row' : 'promo-row'}`} ref={areaRef}>
+      {price !== '' && (
+        <div className="price-row" ref={priceRef}>
+          <span className="price-label">{label}</span>
+          <span className={regular ? 'regular' : 'promo'}>{price}</span>
         </div>
       )}
     </div>
   );
 }
 
+function ComparativePrices({ tile, scale, standardCurrency }) {
+  return (
+    <>
+      <SignPrice label="DE:" amount={tile.precioRegular} regular scale={scale} standardCurrency={standardCurrency} />
+      <SignPrice label="A:" amount={tile.precioPromocion} scale={scale} standardCurrency={standardCurrency} />
+    </>
+  );
+}
+
+function SignContent({ tile }) {
+  const hasPrices = tile.precioRegular != null || tile.precioPromocion != null;
+  const scale = 0.45;
+  const title = tile.kind === "generic" ? cleanGenericDescription(tile.description || tile.title) : tile.title;
+  const [titleArea, titleText] = useFitSignText(title, 150 * scale);
+  const [validityArea, validityText] = useFitSignText(tile.subtitle, 18 * scale);
+
+  return (
+    <div className={`sign-inner ${hasPrices ? 'has-prices' : 'no-prices'}`}>
+      <div className="sign-band" ref={titleArea}>
+        <div className="sign-title" ref={titleText}>{title}</div>
+      </div>
+      {hasPrices && <ComparativePrices tile={tile} scale={scale} />}
+      <div className="sign-band sign-vigencia" ref={validityArea}>
+        <span ref={validityText}>{tile.subtitle}</span>
+      </div>
+    </div>
+  );
+}
+
 function Page({ size, tiles }) {
   const [firstTile] = tiles;
-  if (size === "pescante" && firstTile?.kind === "generic") {
+  if (size === "pescante") {
     return (
-      <div className="print-page landscape-sim generic-sign-page">
-        <GenericSign title={firstTile.description || firstTile.title} validity={firstTile.subtitle} />
+      <div className="print-page landscape-sim pescante-page">
+        {firstTile.kind === "generic" ? (
+          <GenericSign title={firstTile.description || firstTile.title} validity={firstTile.subtitle} />
+        ) : (
+          <GenericSign
+            title={firstTile.title}
+            validity={firstTile.subtitle}
+            prices={(
+              <>
+                <RaisedCentPrice label="DE:" amount={firstTile.precioRegular} className="sign-band regular-row" maxSize={72} allowZero />
+                <RaisedCentPrice label="A:" amount={firstTile.precioPromocion} className="sign-band promo-row" maxSize={102} allowZero />
+              </>
+            )}
+          />
+        )}
       </div>
     );
   }
@@ -207,28 +220,39 @@ function Page({ size, tiles }) {
     );
   }
 
-  if (size === COMPARATIVE_QUARTER) {
+  if (size === "cuarto" || size === COMPARATIVE_QUARTER) {
     return (
       <div className="print-page quarter-letter-page">
         <div className="grid-wrap quarter-letter-grid">
-          {tiles.map((tile, i) => <QuarterLetterSign key={i} tile={tile} />)}
+          {tiles.map((tile, i) => size === "cuarto"
+            ? <FullLetterSign key={i} tile={tile} scale={0.5} />
+            : <QuarterLetterSign key={i} tile={tile} />)}
         </div>
       </div>
     );
   }
 
-  const gridClass =
-    size === "media" ? "grid-2"
-      : size === "cuarto" ? "grid-4"
-      : size === "octavo" ? "grid-8"
-      : size === "tresxdos" ? "grid-6"
-      : "grid-1";
+  if (isHalfLetter(size)) {
+    return (
+      <div className="print-page landscape-sim half-letter-page">
+        <div className="grid-wrap half-letter-grid">
+          {tiles.map((tile, i) => size === "media"
+            ? <FullLetterSign key={i} tile={tile} scale={0.65} />
+            : <HalfLetterComparativeSign
+                key={i}
+                tile={tile}
+                prices={<ComparativePrices tile={tile} scale={0.74} standardCurrency />}
+              />)}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className={`print-page ${size === "pescante" ? "landscape-sim" : ""}`}>
-      <div className={`grid-wrap ${gridClass}`}>
+    <div className="print-page">
+      <div className="grid-wrap grid-6">
         {tiles.map((t, i) => (
-          <div key={i} className={`sign sign-${size}`}>
+          <div key={i} className="sign">
             <SignContent tile={t} />
           </div>
         ))}
@@ -239,7 +263,10 @@ function Page({ size, tiles }) {
 
 export default function ScreenPrint({ batch }) {
   const printRootRef = useRef(null);
-  const items = Array.isArray(batch?.items) ? batch.items : [];
+  const items = useMemo(() => {
+    if (!Array.isArray(batch?.items)) return [];
+    return batch.items.filter(it => Object.prototype.hasOwnProperty.call(CAPACITY, getPageFormat(it)));
+  }, [batch]);
   const skippedApartame = batch?.skippedApartame ?? [];
 
   const tiles = useMemo(() => explodeTiles(items), [items]);
@@ -264,8 +291,9 @@ export default function ScreenPrint({ batch }) {
     return out;
   }, [tilesBySize]);
 
-  const hasMixedOrientations = pages.some(({ size }) => size === "pescante")
-    && pages.some(({ size }) => size !== "pescante");
+  const hasHalfLetter = pages.some(({ size }) => isHalfLetter(size));
+  const hasMixedOrientations = pages.some(({ size }) => isLandscape(size))
+    && pages.some(({ size }) => !isLandscape(size));
 
   useEffect(() => {
     const root = printRootRef.current;
@@ -298,110 +326,56 @@ export default function ScreenPrint({ batch }) {
     alert("¡Informe generado y estructurado en Consola!\n\nListo para conectarse al Backend.");
   };
 
-const css = `
-      .sign-tcarta{   --sp-scale: 1;    }
-      .sign-pescante{ --sp-scale: 1;    }
-      .sign-media{    --sp-scale: 0.7;  } 
-      .sign-cuarto{   --sp-scale: 0.5;  } 
-      .sign-tresxdos{ --sp-scale: 0.45; } 
-      .sign-octavo{   --sp-scale: 0.35; } 
-
-      /* Márgenes visibles en la PC con borde punteado claro */
+  const css = `
       .print-page{
-        width: 800px; height: 1056px; margin: 24px auto;
-        border: 3px dashed #94a3b8; border-radius: 12px; background: #fff;
+        width: 8.5in; height: 11in; margin: 24px auto;
+        background: #fff;
         box-shadow: 0 10px 30px rgba(0,0,0,0.1); overflow: hidden; box-sizing: border-box;
       }
-      .print-page.landscape-sim{ width: 1056px; height: 800px; }
-      .print-page.generic-sign-page { width: 11in; height: 8.5in; border: 0; border-radius: 0; }
-      .print-page.full-letter-page { width: 8.5in; height: 11in; border: 0; border-radius: 0; }
-      .print-page.quarter-letter-page { width: 8.5in; height: 11in; border: 0; border-radius: 0; }
+      .print-page.landscape-sim { width: 11in; height: 8.5in; }
+      .pescante-page { padding: 0.17in 0.4in; }
       .preview-wall { margin-top: 30px; }
 
       .grid-wrap{ width:100%; height:100%; display:grid; box-sizing:border-box; }
-      .grid-1{ padding:32px; gap:0px; }
-      .grid-2{ padding:32px; gap:16px; }
-      .grid-4{ padding:32px; gap:16px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+      .half-letter-grid { position: relative; grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); }
+      .half-letter-grid::after {
+        content: ""; position: absolute; inset-block: 0.17in; inset-inline-start: 50%;
+        border-inline-start: 0.5pt solid #aaa; pointer-events: none;
+      }
       .quarter-letter-grid { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
-      .grid-6{ padding:32px; gap:16px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(3, 1fr); }
-      .grid-8{ padding:32px; gap:16px; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(4, 1fr); }
+      .grid-6 { padding:32px; gap:16px; grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
 
       .sign{
-        border: 2px solid #ef4444; background:#fff; border-radius:12px;
-        display:flex; align-items:center; justify-content:center; padding:12px; text-align:center;
-        overflow: hidden; box-sizing: border-box;
+        outline: 2px solid #ef4444; background:#fff; border-radius:12px;
+        min-width: 0; min-height: 0; padding: 12px; box-sizing: border-box;
       }
 
-      /* Contenedor maestro estricto para que NADA rompa los márgenes */
-      .sign-inner{ 
-        width:100%; height:100%; display:flex; flex-direction:column; 
-        justify-content:space-between; align-items:center; padding: 4px; box-sizing: border-box;
-        overflow: hidden;
+      .sign-inner {
+        width: 100%; height: 100%; display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        text-align: center;
       }
+      .sign-inner.no-prices { grid-template-rows: 85% 15%; }
+      .sign-inner.has-prices { grid-template-rows: 60% 13% 19% 8%; }
+      .sign-band { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 
-      /* CASO 1: SIN PRECIOS (Genéricos - P2) */
-      .sign-inner.no-prices .sign-title {
-        height: 85%;
-        display: flex; align-items: center; justify-content: center;
-        font-weight: 900; text-transform: uppercase; line-height: 1.1; word-break: break-word;
+      .sign-inner .sign-title {
+        width: 100%; font-weight: 900; text-transform: uppercase; line-height: 1.08;
+        text-wrap: balance; white-space: pre-line; overflow-wrap: normal; hyphens: none;
       }
-      .sign-inner.no-prices .sign-vigencia { height: 15%; display: flex; align-items: center; justify-content: center; }
-
-      /* CASO 2: CON PRECIOS (Comparativos - P3) -> Distribución Proporcional Ajustada */
-      .sign-inner.has-prices .sign-title {
-        height: 70%;
-        display: flex; align-items: center; justify-content: center;
-        font-weight: 900; text-transform: uppercase; line-height: 1.05; word-break: break-word;
+      .print-page .price-row { display: flex; align-items: baseline; gap: 0.12em; white-space: nowrap; line-height: 1; }
+      .print-page .price-label { font-size: 0.48em; font-weight: 900; color: #111; }
+      .print-page .regular {
+        color: #64748b; font-weight: 700; position: relative; padding-inline: 0.06em;
       }
-      
-      .sign-inner.has-prices .sign-prices-group {
-        height: 30%;
-        display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
-        width: 100%;
-      }
-
-      .price-row { display: flex; align-items: baseline; gap: 8px; justify-content: center; }
-      .price-label { font-size: calc(35px * var(--sp-scale)); font-weight: 900; color: #111; }
-      
-      .regular-row .regular { 
-        color:#64748b; font-weight: 700; position: relative; display: inline-block; padding: 0 4px; line-height: 1;
-        font-size: calc(72px * var(--sp-scale)); 
-      }
-      .regular-row .regular::after {
-        content: ""; position: absolute; left: 0; right: 0; top: 50%; height: calc(3.5px * var(--sp-scale));
+      .print-page .regular::after {
+        content: ""; position: absolute; inset-inline: 0; top: 50%; height: 0.05em;
         background: #64748b; transform: rotate(-10deg);
       }
-      
-      .promo-row .promo { 
-        color:#b91c1c; font-weight:900; line-height: 1;
-        font-size: calc(102px * var(--sp-scale)); 
-      }
-
-      .sign-inner.has-prices .sign-vigencia {
-        height: 10%;
-        display: flex; align-items: center; justify-content: center;
-      }
-
-      /* Reglas comunes de texto para asegurar que no empujen los márgenes */
-      .sign-title {
-        overflow: hidden; text-align: center; width: 100%; text-overflow: ellipsis;
-      }
-      
-      .sign-vigencia{
-        font-weight: 700; width: 100%; overflow: hidden; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
-      }
-      
-      /* ✨ VIGENCIA FORZADA A UNA SOLA LÍNEA LIMPIA Y SIN PUNTOS SUSPENSIVOS ✨ */
-      .sign-vigencia .clamp-2{
-        width: 100%; 
-        white-space: nowrap !important; 
-        overflow: visible !important; 
-        text-overflow: clip !important;
-        color: #334155; 
-        text-align: center; 
-        font-size: calc(18px * var(--sp-scale)); 
-        line-height: 1;
-      }
+      .print-page .promo { color: #b91c1c; font-weight: 900; }
+      .print-page .half-letter-comparative .regular, .print-page .half-letter-comparative .promo { color: #0d0d0d; }
+      .print-page .half-letter-comparative .regular::after { content: none; }
+      .sign-inner .sign-vigencia { color: #334155; font-weight: 700; line-height: 1.1; }
 
       /* Estilos del Plan de Impresión */
       .print-plan-container {
@@ -432,7 +406,7 @@ const css = `
         
         /* ✨ ESTO QUITA EL CONTORNO ROJO DE LAS ETIQUETAS AL IMPRIMIR ✨ */
         .sign {
-          border: none !important;
+          outline: none !important;
           box-shadow: none !important;
         }
 
@@ -447,7 +421,7 @@ const css = `
           border: 0 !important; box-shadow: none !important;
         }
 
-        .print-page.landscape-sim { page: pescante; width: 11in; height: 8.5in; }
+        .print-page.landscape-sim { page: horizontal; width: 11in; height: 8.5in; }
         [data-print-orientation="landscape"] .print-page:not(.landscape-sim),
         [data-print-orientation="portrait"] .print-page.landscape-sim { display: none; }
         .print-page, .grid-wrap, .sign { page-break-inside: avoid; break-inside: avoid-page; }
@@ -457,7 +431,7 @@ const css = `
           size: letter portrait; 
           margin: 0px !important; 
         }
-        @page pescante { size: letter landscape; }
+        @page horizontal { size: letter landscape; }
       }
   `;
 
@@ -476,7 +450,9 @@ const css = `
           <button className="btn-pill" style={{ background: '#10b981', color: '#fff' }} onClick={guardarPlanEnBD}>Guardar Plan (BD)</button>
           {hasMixedOrientations ? (
             <>
-              <button className="btn-pill btn-red" onClick={() => printOrientation("landscape")}>Imprimir pescantes</button>
+              <button className="btn-pill btn-red" onClick={() => printOrientation("landscape")}>
+                {hasHalfLetter ? "Imprimir formatos horizontales" : "Imprimir pescantes"}
+              </button>
               <button className="btn-pill btn-red" onClick={() => printOrientation("portrait")}>Imprimir formatos verticales</button>
             </>
           ) : (

@@ -4,7 +4,7 @@ import SectionHeader from '../components/SectionHeader';
 import NumberInput from '../components/NumberInput';
 import usePreserveScrollOnDeps from '../hooks/usePreserveScrollOnDeps';
 import { vigenciaFromRecord } from '../utils/dateUtils';
-import { cleanGenericBody, extractSinglePercent, stripLeadingPercent } from '../utils/formatUtils';
+import { cleanGenericDescription, extractSinglePercent } from '../utils/formatUtils';
 
 function getHeaderFromPromo(genText) {
   const s = String(genText || "").toLowerCase();
@@ -19,9 +19,8 @@ function getFormatConfig(key) {
   switch (key) {
     case 'pescante': return { count: 1, cols: 1, rows: 1 };
     case 'tcarta':   return { count: 1, cols: 1, rows: 1 };
-    case 'media':    return { count: 2, cols: 1, rows: 2 };
+    case 'media':    return { count: 2, cols: 2, rows: 1 };
     case 'cuarto':   return { count: 4, cols: 2, rows: 2 };
-    case 'octavo':   return { count: 8, cols: 2, rows: 4 };
     case 'tresxdos': return { count: 6, cols: 2, rows: 3 }; 
     default:         return { count: 1, cols: 1, rows: 1 };
   }
@@ -46,7 +45,6 @@ export default function Screen2({
     { key: 'tcarta',   label: 'T/Carta'  },
     { key: 'media',    label: '1/2 Carta' },
     { key: 'cuarto',   label: '1/4 Carta' },
-    { key: 'octavo',   label: '1/8 Carta' },
     { key: 'tresxdos', label: '3x2'      },
   ];
 
@@ -144,6 +142,7 @@ export default function Screen2({
       background: #fff; border: 1px solid #cbd5e1; box-shadow: 2px 2px 6px rgba(0,0,0,0.1);
       padding: 4px; display: grid; gap: 4px; margin-bottom: 16px;
     }
+    .page-sheet--half { width: 168px; height: 130px; }
 
     .mini-sign-mockup {
       border: 1px solid #ef4444; border-radius: 2px; overflow: hidden;
@@ -199,8 +198,7 @@ export default function Screen2({
           const isChecked = !!checkedP2[promoKey];
 
           const headRaw = getHeaderFromPromo(p.gen);
-          let bodyRaw   = cleanGenericBody(p.gen);
-          if (headRaw.includes("%")) bodyRaw = stripLeadingPercent(bodyRaw);
+          const bodyRaw = cleanGenericDescription(p.gen);
           const vig = vigenciaFromRecord(p);
 
           // ✨ Validación lógica para verificar si se solicitó algún formato en esta promoción
@@ -222,7 +220,7 @@ export default function Screen2({
               </div>
 
               <div className="sign-body" onClick={() => setActiveModalPromo({ ...p, promoKey, headRaw, bodyRaw, vig })}>
-                <div className="sign-title">{bodyRaw || p.gen}</div>
+                <div className="sign-title">{bodyRaw}</div>
                 {isChecked && <div className="p3-chip">EN COMPARATIVOS</div>}
                 {vig && <div className="sign-vig">Vigencia: {vig}</div>}
               </div>
@@ -246,7 +244,7 @@ export default function Screen2({
             </div>
 
             <div className="modal-body-content">
-              <div className="modal-promo-title">{activeModalPromo.bodyRaw || activeModalPromo.gen}</div>
+              <div className="modal-promo-title">{activeModalPromo.bodyRaw}</div>
               
               <div className="formats-carousel">
                 {FORMATS.map(({ key, label }) => {
@@ -259,7 +257,7 @@ export default function Screen2({
                       <div className="format-slide-title">{label}</div>
                       
                       <div 
-                        className="page-sheet" 
+                        className={`page-sheet${key === 'media' ? ' page-sheet--half' : ''}`}
                         style={{ 
                           gridTemplateColumns: `repeat(${config.cols}, 1fr)`, 
                           gridTemplateRows: `repeat(${config.rows}, 1fr)` 

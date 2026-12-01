@@ -25,11 +25,11 @@ export const HEADERS_P2 = {
   tcarta: "T/Carta",
   media: "1/2",
   cuarto: "1/4",
-  octavo: "1/8",
   tresxdos: "3x2"
 };
 
 export const FOOTER_H = 56;
+export const PROMOTION_RESTRICTION = "NO APLICA CON OTRAS PROMOCIONES";
 
 export const APARTAME_FORMAT = "tcarta-apartame";
 export const QUARTER_APARTAME_FORMAT = "cuarto-apartame";
@@ -38,4 +38,6 @@ export const APARTAME_SIZES = {
   [QUARTER_APARTAME_FORMAT]: "cuarto",
 };
 export const LETTER_QUANTITY_LIMIT = 36;
-export const COMPARATIVE_QUANTITY_KEY = /^(.+)-(pescante|tcarta|tcarta-apartame|media|cuarto|cuarto-apartame|octavo|tresxdos)$/s;
+const STANDARD_FORMATS = Object.keys(HEADERS_P2).join("|");
+export const GENERIC_QUANTITY_KEY = new RegExp(`^([^:]+)::(.+?)::(${STANDARD_FORMATS})$`, "s");
+export const COMPARATIVE_QUANTITY_KEY = new RegExp(`^(.+)-(${STANDARD_FORMATS}|${Object.keys(APARTAME_SIZES).join("|")})$`, "s");
