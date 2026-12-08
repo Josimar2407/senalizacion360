@@ -2,18 +2,10 @@ import React, { useMemo, useRef, useState } from 'react';
 import '../styles/brand.css';
 import SectionHeader from '../components/SectionHeader';
 import NumberInput from '../components/NumberInput';
+import CanonicalDescriptionEditor from '../components/CanonicalDescriptionEditor';
 import usePreserveScrollOnDeps from '../hooks/usePreserveScrollOnDeps';
 import { vigenciaFromRecord } from '../utils/dateUtils';
-import { cleanGenericDescription, extractSinglePercent } from '../utils/formatUtils';
-
-function getHeaderFromPromo(genText) {
-  const s = String(genText || "").toLowerCase();
-  const percent = extractSinglePercent(genText);
-  if (percent != null) return `${percent}% de descuento`;
-  const match = s.match(/(\d+)x(\d+)/);
-  if (match) return `${match[1]}x${match[2]}`;
-  return "OFERTA";
-}
+import { allowsThreeForTwo, parsePromotion } from '../utils/formatUtils';
 
 function getFormatConfig(key) {
   switch (key) {
@@ -33,12 +25,14 @@ export default function Screen2({
   qtyP2, onQtyP2,
   selectedDepts,
   onReset, onExport, onExportExcel,
+  saveCanonical, getCanonical,
 }) {
   const promoList = useMemo(() => promoListAll.slice(0, limitP2), [promoListAll, limitP2]);
   const listRef = useRef(null);
   usePreserveScrollOnDeps(listRef, [promoList.length]);
 
   const [activeModalPromo, setActiveModalPromo] = useState(null);
+  const activeDescription = activeModalPromo ? getCanonical('generic', activeModalPromo) : '';
 
   const FORMATS = [
     { key: 'pescante', label: 'Pescante' },
@@ -197,12 +191,14 @@ export default function Screen2({
           const promoKey  = p.key || `${p.dept}::${p.gen}`;
           const isChecked = !!checkedP2[promoKey];
 
-          const headRaw = getHeaderFromPromo(p.gen);
-          const bodyRaw = cleanGenericDescription(p.gen);
+          const promotion = parsePromotion(p.gen);
+          const headRaw = promotion.heading;
+          const description = getCanonical('generic', p);
           const vig = vigenciaFromRecord(p);
 
           // ✨ Validación lógica para verificar si se solicitó algún formato en esta promoción
           const isRequested = FORMATS.some(f => {
+            if (f.key === 'tresxdos' && !allowsThreeForTwo(promotion)) return false;
             const kk = `${p.dept}::${p.gen}::${f.key}`;
             const val = qtyP2[kk];
             return val !== undefined && val !== "" && Number(val) > 0;
@@ -219,8 +215,8 @@ export default function Screen2({
                 {headRaw}
               </div>
 
-              <div className="sign-body" onClick={() => setActiveModalPromo({ ...p, promoKey, headRaw, bodyRaw, vig })}>
-                <div className="sign-title">{bodyRaw}</div>
+              <div className="sign-body" onClick={() => setActiveModalPromo({ ...p, promoKey, promotion, headRaw, vig })}>
+                <div className="sign-title">{description}</div>
                 {isChecked && <div className="p3-chip">EN COMPARATIVOS</div>}
                 {vig && <div className="sign-vig">Vigencia: {vig}</div>}
               </div>
@@ -244,10 +240,15 @@ export default function Screen2({
             </div>
 
             <div className="modal-body-content">
-              <div className="modal-promo-title">{activeModalPromo.bodyRaw}</div>
+              <div className="modal-promo-title">{activeDescription}</div>
+              <CanonicalDescriptionEditor
+                key={activeModalPromo.promoKey}
+                description={activeDescription}
+                onSave={(description) => saveCanonical('generic', activeModalPromo, description)}
+              />
               
               <div className="formats-carousel">
-                {FORMATS.map(({ key, label }) => {
+                {FORMATS.filter(({ key }) => key !== 'tresxdos' || allowsThreeForTwo(activeModalPromo.promotion)).map(({ key, label }) => {
                   const kk = `${activeModalPromo.dept}::${activeModalPromo.gen}::${key}`;
                   const v  = qtyP2[kk] ?? "";
                   const config = getFormatConfig(key);
@@ -269,7 +270,7 @@ export default function Screen2({
                               {config.count <= 4 ? activeModalPromo.headRaw : ''}
                             </div>
                             <div className="mini-body" style={{ fontSize: config.count <= 2 ? '0.55rem' : '0.3rem' }}>
-                              {config.count <= 2 ? (activeModalPromo.bodyRaw || 'OFERTA') : ''}
+                              {config.count <= 4 ? (activeDescription || 'OFERTA') : ''}
                             </div>
                           </div>
                         ))}

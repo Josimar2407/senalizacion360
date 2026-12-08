@@ -1,28 +1,17 @@
-import React, { useMemo, useRef, useState, useEffect } from 'react';
+import React, { useMemo, useRef, useState, useEffect, useId } from 'react';
 import { Html5Qrcode } from 'html5-qrcode';
 import '../styles/brand.css';
 import SectionHeader from '../components/SectionHeader';
 import NumberInput from '../components/NumberInput';
+import CanonicalDescriptionEditor from '../components/CanonicalDescriptionEditor';
 import usePreserveScrollOnDeps from '../hooks/usePreserveScrollOnDeps';
 import { fmtDmy, vigenciaUnificada, toDate } from '../utils/dateUtils';
-import { extractSinglePercent } from '../utils/formatUtils';
+import { allowsThreeForTwo, getComparativePromotion } from '../utils/formatUtils';
 import { APARTAME_FORMAT, LETTER_QUANTITY_LIMIT, QUARTER_APARTAME_FORMAT } from '../utils/constants';
 import { getApartameOffer } from '../utils/apartame';
+import { getMaterialQuantityKey } from '../utils/materialKeys';
 
-function normalizeEANLocal(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  return digits || '';
-}
-
-// Extrae solo el descuento para la cabecera
-function getHeaderFromPromo(genText) {
-  const s = String(genText || "").toLowerCase();
-  const percent = extractSinglePercent(genText);
-  if (percent != null) return `${percent}% de descuento`;
-  const match = s.match(/(\d+)x(\d+)/);
-  if (match) return `${match[1]}x${match[2]}`;
-  return "OFERTA";
-}
+import { createScanCallback } from '../utils/comparativeSearch';
 
 // Configuración de Hojas
 function getFormatConfig(key) {
@@ -75,13 +64,13 @@ export default function Screen3({
   openP3, setOpenP3,
   qtyP3, onQtyP3,
   selectedDepts,
-  queryEAN, setQueryEAN,
+  eanSearch, setEANSearch, outsideFilters,
   promoDatesG,
   saveCanonical, getCanonical
 }) {
   const mats = useMemo(
-    () => visibleMaterialsAll.slice(0, limitP3),
-    [visibleMaterialsAll, limitP3]
+    () => eanSearch.scanned ? visibleMaterialsAll : visibleMaterialsAll.slice(0, limitP3),
+    [visibleMaterialsAll, limitP3, eanSearch.scanned]
   );
 
   const listRef = useRef(null);
@@ -89,6 +78,7 @@ export default function Screen3({
 
   const [activeModalMaterial, setActiveModalMaterial] = useState(null);
   const activeApartame = activeModalMaterial && getApartameOffer(activeModalMaterial);
+  const activeDescription = activeModalMaterial ? getCanonical('comparative', activeModalMaterial) : '';
 
   const loadMore = () => runScrollSafe(() => {
     if (limitP3 < visibleMaterialsAll.length) {
@@ -105,41 +95,52 @@ export default function Screen3({
   ];
 
   // ========== LECTOR CON CÁMARA ==========
-  const [scanOn, setScanOn] = useState(false);
-  const [scanError, setScanError] = useState("");
+  const [scanSession, setScanSession] = useState(null);
+  const [scanError, setScanError] = useState('');
+  const nextSession = useRef(0);
+  const scannerId = useId();
+  const readerId = `reader-${scannerId}-${scanSession}`;
+  const scanOn = scanSession !== null;
 
   useEffect(() => {
     if (!scanOn) return;
-    setScanError("");
-    
-    let html5QrCode;
-    const timer = setTimeout(() => {
+    let cancelled = false;
+    let scanner;
+    let stopping = false;
+    const stop = () => {
+      if (!scanner?.isScanning || stopping) return;
+      stopping = true;
+      scanner.stop().catch(() => {});
+    };
+    const onCode = createScanCallback((value) => {
+      if (cancelled) return;
+      setEANSearch({ value, scanned: true });
+      setScanSession(null);
+    });
+    const timer = setTimeout(async () => {
       try {
-        html5QrCode = new Html5Qrcode("reader");
-        html5QrCode.start(
-          { facingMode: "environment" },
+        scanner = new Html5Qrcode(readerId);
+        await scanner.start(
+          { facingMode: 'environment' },
           { fps: 10, qrbox: { width: 250, height: 100 } },
-          (decodedText) => {
-            const normalized = normalizeEANLocal(decodedText);
-            setQueryEAN(normalized);
-            setScanOn(false);
-          },
-          (errorMessage) => { }
-        ).catch(err => {
-          setScanError("No se pudo iniciar la cámara. Revisa los permisos.");
-        });
-      } catch (err) {
-        setScanError("Error al inicializar el lector.");
+          onCode,
+          () => {}
+        );
+        if (cancelled) stop();
+      } catch {
+        if (!cancelled) {
+          setScanError('No se pudo iniciar la cámara. Revisa los permisos.');
+          setScanSession(null);
+        }
       }
     }, 100);
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
-      if (html5QrCode && html5QrCode.isScanning) {
-        html5QrCode.stop().catch(() => {});
-      }
+      stop();
     };
-  }, [scanOn, setQueryEAN]);
+  }, [scanOn, readerId, setEANSearch]);
 
   // ========== ESTILOS ==========
   const css = `
@@ -208,8 +209,8 @@ export default function Screen3({
       margin-top: 10px; margin-bottom: 10px; border-radius: 12px; overflow: hidden;
       border: 1px solid #e5e7eb; background: #000;
     }
-    #reader { width: 100%; border: none !important; }
-    #reader video { object-fit: cover; border-radius: 12px; }
+    .barcode-reader { width: 100%; border: none !important; }
+    .barcode-reader video { object-fit: cover; border-radius: 12px; }
 
     .modal-overlay {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
@@ -235,7 +236,6 @@ export default function Screen3({
 
     .modal-body-content { display: flex; flex-direction: column; overflow-y: auto; }
     
-    .canon-wrap { padding: 16px 20px 0; display: flex; flex-direction: column; gap: 6px; }
     
     .formats-carousel {
       display: flex; gap: 16px; overflow-x: auto; padding: 20px; scroll-snap-type: x mandatory; align-items: stretch;
@@ -311,8 +311,8 @@ export default function Screen3({
             inputMode="numeric"
             pattern="[0-9]*"
             autoComplete="off"
-            value={queryEAN}
-            onChange={(e)=> setQueryEAN(e.target.value.replace(/[^\d]/g, ''))}
+            value={eanSearch.value}
+            onChange={(e) => setEANSearch({ value: e.target.value.replace(/\D/g, ''), scanned: false })}
             onFocus={(e)=> e.target.select()}
             placeholder='Escanear / escribir EAN…'
             style={{
@@ -321,7 +321,10 @@ export default function Screen3({
           />
           <button
             type="button"
-            onClick={()=> setScanOn(on => !on)}
+            onClick={() => {
+              setScanError('');
+              setScanSession(scanOn ? null : ++nextSession.current);
+            }}
             style={{
               border:'1px solid #e5e7eb', borderRadius: 8, padding: '8px 12px', fontSize: 14, fontWeight: 700,
               background: scanOn ? '#fee2e2' : '#ef4444', color: scanOn ? '#b91c1c' : '#fff'
@@ -334,39 +337,37 @@ export default function Screen3({
         {/* LECTOR HTML5-QRCODE */}
         {scanOn && (
           <div className='scanner-wrap'>
-            <div id="reader"></div>
+            <div id={readerId} key={readerId} className="barcode-reader"></div>
           </div>
         )}
-        {scanError && <div style={{ color: '#b91c1c', fontSize: '13px', marginTop: '4px' }}>{scanError}</div>}
+        {scanError && <div role="alert" style={{ color: '#b91c1c', fontSize: '13px', marginTop: '4px' }}>{scanError}</div>}
+        {eanSearch.value && visibleMaterialsAll.length === 0 && (
+          <p role="status">{eanSearch.scanned ? 'No se encontró el EAN en el Excel cargado.' : 'No hay coincidencias con los filtros actuales.'}</p>
+        )}
+        {outsideFilters && <p role="status">La búsqueda incluye coincidencias fuera de los filtros actuales.</p>}
       </div>
 
       {/* GRID DE COMPARATIVOS */}
       <div ref={listRef} className='p3-wrap'>
         <div className="promo-wrap">
           {mats.map(m => {
-            const mKey = `${m.dept}::${m.promoG}::${m.ean}`;
-            const titleRaw = String(m.descH || '').trim();
-            
-            const canonKey = m.ean ? String(m.ean).trim() : titleRaw; 
-            let titleShown = getCanonical(canonKey, titleRaw);
-            
-            if (!titleShown || titleShown === canonKey) {
-              titleShown = titleRaw;
-            }
-
-            const finalTitle = titleShown || '(Sin descripción)';
+            const mKey = getMaterialQuantityKey(m);
+            const finalTitle = getCanonical('comparative', m) || '(Sin descripción)';
 
             const pKey  = `${m.dept}::${m.promoG}`;
             const desde = promoDatesG[pKey]?.desde || fmtDmy(toDate(m.vigDesde));
             const hasta = promoDatesG[pKey]?.hasta || fmtDmy(toDate(m.vigHasta));
             const vig   = vigenciaUnificada(desde, hasta);
-            const headRaw = getHeaderFromPromo(m.promoG);
+            const promotion = getComparativePromotion(m.promoG, m.discountLabel ?? m.descuentoPct);
+            const headRaw = promotion.heading;
+            const openMaterial = () => setActiveModalMaterial({ ...m, mKey, promotion, headRaw, vig });
 
             // ✨ Validación lógica para verificar si se solicitó algún formato en este material
-            const isRequested = FORMATS.some(({ key, apartameFormat }) =>
-              Number(qtyP3[`${mKey}-${key}`]) > 0 ||
-              (apartameFormat && Number(qtyP3[`${mKey}-${apartameFormat}`]) > 0)
-            );
+            const isRequested = FORMATS.some(({ key, apartameFormat }) => {
+              if (key === 'tresxdos' && !allowsThreeForTwo(promotion)) return false;
+              return Number(qtyP3[`${mKey}-${key}`]) > 0 ||
+                (apartameFormat && Number(qtyP3[`${mKey}-${apartameFormat}`]) > 0);
+            });
 
             return (
               <div className="sign-card" key={mKey}>
@@ -375,15 +376,15 @@ export default function Screen3({
 
                 <div 
                   className="sign-head"
-                  onClick={() => setActiveModalMaterial({ ...m, mKey, headRaw, titleRaw, canonKey, finalTitle, vig })}
+                  onClick={openMaterial}
                 >
                   <div className="head-title">{headRaw}</div>
-                  {m.ean && <div className="head-ean">EAN: {m.ean}</div>}
+                  {m.ean && <div className="head-ean">EAN: {m.ean}{eanSearch.scanned && <> · Depto. {m.dept}</>}</div>}
                 </div>
                 
                 <div 
                   className="sign-body"
-                  onClick={() => setActiveModalMaterial({ ...m, mKey, headRaw, titleRaw, canonKey, finalTitle, vig })}
+                  onClick={openMaterial}
                 >
                   <div className="title-container">
                     <div className="sign-title" style={{ fontSize: getCardFontSize(finalTitle) }}>
@@ -429,34 +430,15 @@ export default function Screen3({
 
             <div className="modal-body-content">
               
-              {/* Editor de Canónico LIGADO AL EAN */}
-              <div className='canon-wrap'>
-                <label className='input-label' style={{ textAlign: 'left' }}>Descripción Personalizada</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    style={{ flex: 1, border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 12px', fontSize: '14px', fontWeight: 600 }}
-                    defaultValue={activeModalMaterial.finalTitle}
-                    onBlur={(e)=> saveCanonical(activeModalMaterial.canonKey, e.target.value)}
-                  />
-                  <button
-                    className="btn-pill btn-pill-dark"
-                    style={{ padding: '0 16px' }}
-                    onClick={()=>{
-                      const val = window.prompt('Editar descripción para este EAN:', activeModalMaterial.finalTitle);
-                      if (val != null) {
-                        saveCanonical(activeModalMaterial.canonKey, val);
-                        setActiveModalMaterial(prev => ({...prev, finalTitle: val}));
-                      }
-                    }}
-                  >
-                    Editar
-                  </button>
-                </div>
-              </div>
+              <CanonicalDescriptionEditor
+                key={activeModalMaterial.mKey}
+                description={activeDescription}
+                onSave={(description) => saveCanonical('comparative', activeModalMaterial, description)}
+              />
 
               {/* Carrusel de Hojas */}
               <div className="formats-carousel">
-                {FORMATS.map(({ key, label, apartameFormat }) => {
+                {FORMATS.filter(({ key }) => key !== 'tresxdos' || allowsThreeForTwo(activeModalMaterial.promotion)).map(({ key, label, apartameFormat }) => {
                   const kk = `${activeModalMaterial.mKey}-${key}`;
                   const isFullLetter = key === 'tcarta';
                   const v = isFullLetter ? qtyP3[kk] ?? 0 : qtyP3[kk] || "";
@@ -465,7 +447,7 @@ export default function Screen3({
                   const apartameLabel = isFullLetter ? 'Carta con Apartame' : '1/4 de carta con Apartame';
                   const rangeLabel = isFullLetter ? ` (0 a ${LETTER_QUANTITY_LIMIT})` : '';
                   const config = getFormatConfig(key);
-                  const dynamicSize = getDynamicFontSize(activeModalMaterial.finalTitle, config.count);
+                  const dynamicSize = getDynamicFontSize(activeDescription, config.count);
 
                   return (
                     <div className="format-slide" key={kk}>
@@ -481,7 +463,7 @@ export default function Screen3({
                             
                             <div className="mini-body">
                               <div className="mini-body-text" style={{ fontSize: dynamicSize }}>
-                                {config.count <= 4 ? activeModalMaterial.finalTitle : ''}
+                                {config.count <= 4 ? activeDescription : ''}
                               </div>
                               
                               {/* Precios Reales en Mockup */}

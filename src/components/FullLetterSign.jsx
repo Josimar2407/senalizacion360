@@ -2,7 +2,6 @@ import React from "react";
 import { useFitSignText } from "../hooks/useFitSignText";
 import RaisedCentPrice from "./RaisedCentPrice";
 import { PROMOTION_RESTRICTION } from "../utils/constants";
-import { cleanGenericDescription } from "../utils/formatUtils";
 import "./FullLetterSign.css";
 
 const numberFormat = new Intl.NumberFormat("es-MX");
@@ -11,8 +10,7 @@ export default function FullLetterSign({ tile, scale = 1 }) {
   const isGeneric = tile.kind === "generic";
   const isApartame = tile.template === "apartame";
   const variant = isGeneric ? "generic" : isApartame ? "apartame" : "standard";
-  const description = tile.description || tile.title;
-  const title = isGeneric ? cleanGenericDescription(description) : description;
+  const title = tile.description;
   const validitySize = tile.subtitle?.length > 44 ? 25.33 : isGeneric ? 32 : 29.33;
   const [titleAreaRef, titleRef] = useFitSignText(title, (isGeneric ? 128 : 104) * scale);
   const [noticeAreaRef, noticeRef] = useFitSignText(PROMOTION_RESTRICTION, 26.67 * scale);

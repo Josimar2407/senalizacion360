@@ -44,19 +44,22 @@ export const extractSinglePercent = (txt) => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function getComparativePromotionPercent(promotion, spreadsheetPercent) {
-  const text = String(promotion ?? "").trim();
-  if (isRangePercent(text) || /^hasta\s+\d/i.test(text) || /\d\s*%\s*(?:(?:al|a)\s+|[–-]\s*)\d/i.test(text)) return null;
+export function getComparativePromotion(promotion, spreadsheetPercent) {
+  const result = parsePromotion(promotion);
+  if (result.type !== 'plain') return result;
 
-  const namedDiscount = text.match(/^(?:ofertas?\s+|descuento\s+(?:del?\s+)?)?\d+(?:[.,]\d+)?\s*%/i);
-  if (!namedDiscount && /^(?:ofertas?|precios?\s+especial(?:es)?)\b/i.test(text)) return null;
-
-  const field = namedDiscount?.[0] ?? String(spreadsheetPercent ?? "").trim();
-  if (!namedDiscount && !/^\d+(?:[.,]\d+)?\s*%?$/.test(field)) return null;
-  const value = extractSinglePercent(field.endsWith("%") ? field : `${field}%`);
-  // Una fracción sin formato no indica si la celda representa puntos o un porcentaje de Excel.
-  return value > 0 && value <= 100 && (value >= 1 || field.endsWith("%")) ? value : null;
+  const field = String(spreadsheetPercent ?? '').trim();
+  if (!/^\d+(?:[.,]\d+)?\s*%?$/.test(field)) return result;
+  const value = Number(field.replace(/\s*%$/, '').replace(',', '.'));
+  // Sin formato, una fracción de Excel no permite distinguir puntos de un porcentaje.
+  if (value <= 0 || value > 100 || (value < 1 && !field.endsWith('%'))) return result;
+  return { ...result, type: 'percent', percent: value, heading: percentHeading(value) };
 }
+
+export const getComparativePromotionPercent = (promotion, spreadsheetPercent) => {
+  const result = getComparativePromotion(promotion, spreadsheetPercent);
+  return result.type === 'percent' ? result.percent : null;
+};
 
 export const cleanGenericBody = (txt) => {
   const orig = String(txt || "");
@@ -72,21 +75,57 @@ export const cleanGenericBody = (txt) => {
   // Todo en mayúsculas por consistencia
   return body.toUpperCase();
 };
-export const cleanGenericDescription = (description) => {
-  const original = String(description ?? "");
-  const percent = original.match(/^\s*\d+(?:[.,]\d+)?\s*%/);
-  if (!percent) return original;
+const percentHeading = (percent, upto = false) => (upto ? 'HASTA ' : '') + percent + '% DE DESCUENTO';
+const dropSeparator = (text) => text.replace(/^[\s:–-]+/, '');
 
-  const rest = original.slice(percent[0].length);
-  const longMarker = /^\s*(?:(?:de\s+)?(?:descuento|descuenot|desceunto)|dcto)\.?\s+en(?=[\s:–-]|$)/i;
-  const shortMarker = /^\s*(?:(?:de\s+)?(?:desc|dec|off)\.?(?=[\s:–-]|$)(?:\s+en(?=[\s:–-]|$))?|en(?=[\s:–-]|$))/i;
-  const marker = rest.match(longMarker) || rest.match(shortMarker);
-  if (marker) return rest.slice(marker[0].length).replace(/^[\s:–-]+/, "");
+export function parsePromotion(value) {
+  const original = String(value ?? '');
+  const plain = { type: 'plain', heading: 'OFERTA', description: original };
+  const ambiguous = { ...plain, type: 'ambiguous' };
+  if (isRangePercent(original) || /^\s*\d+(?:[.,]\d+)?\s*%\s*(?:(?:al|a)\s+|[–-]\s*)\d/i.test(original)) return ambiguous;
 
-  // Un conector de rango o una leyenda sin reconocer requiere conservar el texto completo.
-  if (/^\s*(?:(?:de|descuento|dto|dcto)\b|(?:a|al)\s+\d|[–-]\s*\d+(?:[.,]\d+)?\s*%)/i.test(rest)) return original;
-  return !rest || /^[\s:–-]/.test(rest) ? rest.replace(/^[\s:–-]+/, "") : original;
-};
+  const quantity = original.match(/^\s*(\d+)\s*[x×]\s*(\d+)(?=$|[\s:–-])/i);
+  if (quantity) {
+    const rest = original.slice(quantity[0].length);
+    const marker = rest.match(/^\s*en(?=$|[\s:–-])/i);
+    if (!marker && rest.trim()) return ambiguous;
+    return {
+      type: 'quantity',
+      heading: quantity[1] + 'X' + quantity[2],
+      description: dropSeparator(marker ? rest.slice(marker[0].length) : rest),
+    };
+  }
+
+  const percent = original.match(/^\s*(?:(hasta\s+(?:el\s+)?)|ofertas?\s+|descuento\s+(?:del?\s+)?)?(\d+(?:[.,]\d+)?)\s*%/i);
+  if (percent) {
+    const number = Number(percent[2].replace(',', '.'));
+    if (number > 100) return ambiguous;
+    const rest = original.slice(percent[0].length);
+    if (/^\s*(?:(?:al|a)\s+|[–-]\s*)\d+(?:[.,]\d+)?\s*%/i.test(rest)) return ambiguous;
+    const longMarker = /^\s*(?:(?:de\s+)?(?:descuento|descuenot|desceunto)|dcto)\.?\s+en(?=[\s:–-]|$)/i;
+    const shortMarker = /^\s*(?:(?:de\s+)?(?:desc|dec|off)\.?(?=[\s:–-]|$)(?:\s+en(?=[\s:–-]|$))?|en(?=[\s:–-]|$))/i;
+    const marker = rest.match(longMarker) || rest.match(shortMarker);
+    const upto = Boolean(percent[1]);
+    const suspicious = /^\s*(?:(?:de|descuento|dto|dcto|algod[oó]n|poli[eé]ster|alcohol|urea)\b|(?:a|al)\s+\d)/i.test(rest);
+    if (!marker && suspicious && !upto) return ambiguous;
+    if (!marker && rest && !/^[\s:–-]/.test(rest)) return ambiguous;
+    return {
+      type: upto ? 'upTo' : 'percent',
+      percent: number,
+      heading: percentHeading(number, upto),
+      description: marker ? dropSeparator(rest.slice(marker[0].length)) : upto && rest.trim() ? original : dropSeparator(rest),
+    };
+  }
+
+  const offer = original.match(/^\s*ofertas?(?:\s+especial(?:es)?)?\s+en(?=[\s:–-]|$)/i);
+  if (offer) return { ...plain, type: 'offer', description: dropSeparator(original.slice(offer[0].length)) };
+  if (/^\s*(?:ofertas?|precios?\s+especial(?:es)?)\b/i.test(original)) return { ...plain, type: 'offer' };
+  return plain;
+}
+
+export const cleanGenericDescription = (value) => parsePromotion(value).description;
+
+export const allowsThreeForTwo = (promotion) => promotion.type === 'quantity' && promotion.heading === '3X2';
 
 export const stripLeadingPercent = (txt) => {
   let s = String(txt || "");

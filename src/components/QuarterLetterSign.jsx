@@ -28,7 +28,7 @@ function QuarterPrice({ price, regular = false }) {
 
 export default function QuarterLetterSign({ tile }) {
   const isApartame = tile.template === "apartame";
-  const title = tile.description || tile.title;
+  const title = tile.description;
   const validity = tile.subtitle && (isApartame ? tile.subtitle : `VIGENCIA: ${tile.subtitle}`);
   const deposit = isApartame ? `$${pesoFormat.format(tile.anticipo)}` : "";
   const [titleArea, titleText] = useFitSignText(title, 36);

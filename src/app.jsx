@@ -14,10 +14,12 @@ import ScreenPrint from './screens/ScreenPrint';
 // Utils / constants
 import { IDX, APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
 import { getApartameOffer } from './utils/apartame';
-import { toNum, cleanGenericBody, getComparativePromotionPercent, stripLeadingPercent } from './utils/formatUtils';
+import { allowsThreeForTwo, getComparativePromotion, parsePromotion, toNum } from './utils/formatUtils';
 import { fmtDmy, toDate, fechaNombreArchivoLocal, vigenciaUnificada } from './utils/dateUtils';
 import { saveStateRaw, loadState, clearState, useDebouncedEffect } from './utils/storage';
-import { loadCatalog, upsertCatalog } from './utils/catalog';
+import { createDescriptionResolver, loadCatalog, upsertCatalog } from './utils/catalog';
+import { searchComparatives } from './utils/comparativeSearch';
+import { indexMaterialsByQuantityKey, restoreComparativeQuantities } from './utils/materialKeys';
 import { exportExcel } from './utils/exportExcel';
 
 export default function App(){
@@ -48,20 +50,22 @@ export default function App(){
   // P3 (Comparativos)
   const [qtyP3, setQtyP3] = useState({});             // cantidades por (dept::gen::ean-size)
   const [openP3, setOpenP3] = useState({});           // acordeón por mKey
-  const [queryEAN, setQueryEAN] = useState('');       // filtro por EAN opcional
+  const [eanSearch, setEANSearch] = useState({ value: '', scanned: false });
 
   // UI / otros
   const [limitP2, setLimitP2] = useState(139); //Eliminar
   const [limitP3, setLimitP3] = useState(139); //Eliminar
   const [exportMsg, setExportMsg] = useState('');
-  const [printBatch, setPrintBatch] = useState(null);
-  const [catalog, setCatalog] = useState(loadCatalog()); // catálogo local de descripciones canónicas
+  const [signDescriptions, setSignDescriptions] = useState({});
+  const [catalog, setCatalog] = useState(loadCatalog);
+  const catalogRef = useRef(catalog);
 
   useEffect(()=>{ document.title='Señalizacion 360'; },[]); //Esta quiero Cambiar
 
   // Rehidrata captura previa (para no perder trabajo al refrescar)
   useEffect(()=>{
     const s = loadState(); if(!s) return;
+    setSignDescriptions(s.signDescriptions ?? {});
     setScreenState(s.screen ?? 1); prevScreenRef.current = s.screen ?? 1;
     setDeptList(s.deptList ?? []);
     setSelectedDepts(s.selectedDepts ?? []);
@@ -69,15 +73,15 @@ export default function App(){
     setQtyP2(s.qtyP2 ?? {});
     setCheckedP2(s.checkedP2 ?? {});
     setMaterials(s.materials ?? []);
-    setQtyP3(s.qtyP3 ?? {});
+    setQtyP3(restoreComparativeQuantities(s.qtyP3 ?? {}, s.materials ?? []));
     setOpenP2(s.openP2 ?? {});
     setOpenP3(s.openP3 ?? {});
   },[]);
 
   // Persiste con debounce para evitar sobrescrituras excesivas
   useDebouncedEffect(()=>{
-    saveStateRaw({ screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3 });
-  }, [screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3], 500);
+    saveStateRaw({ screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3, signDescriptions });
+  }, [screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3, signDescriptions], 500);
 
   // ---------------- Carga Excel + normalización ------------------------------
   const handleFile = async (file)=>{
@@ -110,7 +114,10 @@ export default function App(){
         const descH  = String(r[IDX.H_DESC] ?? '').trim();   // col H (comparativo)
         if(!dept || !promoG) return null;
 
-        const percentCell = ws[XLSX.utils.encode_cell({ r: firstCell.r + index + 1, c: firstCell.c + IDX.Q_DESC_PCT })];
+        const rowIndex = firstCell.r + index + 1;
+        const percentCell = ws[XLSX.utils.encode_cell({ r: rowIndex, c: firstCell.c + IDX.Q_DESC_PCT })];
+        const eanCell = ws[XLSX.utils.encode_cell({ r: rowIndex, c: firstCell.c + IDX.K_EAN })];
+        const formattedEAN = typeof r[IDX.K_EAN] === 'number' && /^\d+$/.test(eanCell?.w ?? '') ? eanCell.w : null;
         const discountLabel = percentCell?.w?.trim();
 
         const invTotal = (()=>{ // prioriza AA; si 0/empty, calcula manual
@@ -124,7 +131,7 @@ export default function App(){
           deptName: String(r[IDX.DEPT_NAME] ?? '').trim(),
           promoG,
           descH,
-          ean: String(r[IDX.K_EAN] ?? '').trim(),
+          ean: formattedEAN ?? String(r[IDX.K_EAN] ?? '').trim(),
           invBodega: r[IDX.C_BODEGA],
           invPiso:   r[IDX.D_PISO],
           ext1:      r[IDX.E_EXT],
@@ -193,15 +200,13 @@ export default function App(){
     [checkedP2]
   );
 
-  // Materiales visibles para P3 (por depto, selección P2 y filtro EAN)
-  const visibleMaterialsAll = useMemo(()=>{
-    const chosen = new Set(chosenPromoKeys);
-    const q = String(queryEAN||'').trim();
-    return (materials||[])
-      .filter(m=> selectedDepts.includes(m.dept))
-      .filter(m=> (chosen.size===0 ? true : chosen.has(`${m.dept}::${m.promoG}`)))
-      .filter(m=> (q ? String(m.ean||'').includes(q) : true));
-  }, [materials, selectedDepts, chosenPromoKeys, queryEAN]);
+  // Materiales visibles para P3
+  const { matches: visibleMaterialsAll, outsideFilters } = useMemo(
+    () => searchComparatives(materials, selectedDepts, chosenPromoKeys, eanSearch),
+    [materials, selectedDepts, chosenPromoKeys, eanSearch]
+  );
+
+  const materialIndex = useMemo(() => indexMaterialsByQuantityKey(materials), [materials]);
 
   // ---------------- Handlers de UI y captura --------------------------------
   const onQtyP2 = (key, val) =>     setQtyP2(prev => ({...prev, [key]: val}));  // "5", "10" o "" (Ajuste 1)
@@ -212,7 +217,7 @@ export default function App(){
       ? Math.min(LETTER_QUANTITY_LIMIT, Math.max(0, captured))
       : captured;
     if (apartameSize && qty > 0) {
-      const material = materials.find(m => `${m.dept}::${m.promoG}::${m.ean}` === mKey);
+      const material = materialIndex.get(mKey);
       if (!material || getApartameOffer(material).issue) return;
     }
     setQtyP3(prev => ({ ...prev, [`${mKey}-${format}`]: qty }));
@@ -222,108 +227,78 @@ export default function App(){
     if(!window.confirm('¿Seguro que quieres reiniciar? Esto borrará lo capturado.')) return;
     setMaterials([]); setDeptList([]); setSelectedDepts([]);
     setPromoDatesG({}); setQtyP2({}); setCheckedP2({}); setQtyP3({});
-    setOpenP2({}); setOpenP3({}); setQueryEAN('');
+    setSignDescriptions({});
+    setOpenP2({}); setOpenP3({}); setEANSearch({ value: '', scanned: false });
     clearState();
   };
 
-  // ---------------- Catálogo canónico (para Screen3) ------------------------
-  const saveCanonical = (rawPromo, canonicalText)=>{
-    // Normaliza cuerpo y guarda en mayúsculas para consistencia
-    const norm = stripLeadingPercent(cleanGenericBody(rawPromo)).toUpperCase();
-    const cat = upsertCatalog(norm, String(canonicalText||'').toUpperCase());
-    setCatalog(cat);
-  };
-  const getCanonical = (rawPromo, fallback)=>{
-    const norm = stripLeadingPercent(cleanGenericBody(rawPromo)).toUpperCase();
-    return catalog[norm] || (fallback ?? norm);
+  const getCanonical = useMemo(() => createDescriptionResolver(catalog, materials), [catalog, materials]);
+  const saveCanonical = (kind, record, description) => {
+    const next = upsertCatalog(catalogRef.current, kind, record, description);
+    catalogRef.current = next;
+    setCatalog(next);
   };
 
-  // ---------------- EXPORTACIÓN: Vista de Impresión -------------------------
-  const onExport = () => {
-  const items = [];
-  const skippedApartame = [];
+  const onExport = () => setScreen(5);
+  const printBatch = useMemo(() => {
+    if (screen !== 5) return null;
+    const items = [];
+    const skippedApartame = [];
 
-  // === P2 → Tarjetas genéricas ===
-  Object.entries(qtyP2).forEach(([k, v]) => {
-      const n = Number(v || 0);
-      if (n <= 0) return;
+    for (const [key, value] of Object.entries(qtyP2)) {
+      const qty = Number(value || 0);
+      const match = key.match(GENERIC_QUANTITY_KEY);
+      if (!match || qty <= 0) continue;
+      const [, dept, gen, size] = match;
+      const dates = promoDatesG[`${dept}::${gen}`];
+      const promotion = parsePromotion(gen);
+      if (size === 'tresxdos' && !allowsThreeForTwo(promotion)) continue;
+      items.push({
+        id: key,
+        kind: 'generic',
+        promotion,
+        description: getCanonical('generic', { dept, gen }, signDescriptions[key]),
+        subtitle: vigenciaUnificada(dates?.desde, dates?.hasta),
+        size,
+        qty,
+      });
+    }
 
-       const mm = k.match(GENERIC_QUANTITY_KEY);
-       if (!mm) return;
-       const dept = mm[1], gen = mm[2], size = mm[3];
-       const promoKey = `${dept}::${gen}`;
+    for (const [key, value] of Object.entries(qtyP3)) {
+      const qty = Number(value || 0);
+      const match = key.match(COMPARATIVE_QUANTITY_KEY);
+      if (!match || qty <= 0) continue;
+      const [, materialKey, format] = match;
+      const material = materialIndex.get(materialKey);
+      if (!material) continue;
 
-       const subtitle =
-       promoDatesG[promoKey]?.desde && promoDatesG[promoKey]?.hasta
-           ? vigenciaUnificada(promoDatesG[promoKey]?.desde, promoDatesG[promoKey]?.hasta)
-           : "";
-
-  // P2 normalmente no tiene precios (solo nombre + vigencia)
-  items.push({
-    id: `${promoKey}::${size}`,
-    kind: "generic",
-    title: gen,
-    description: size === "tresxdos" ? getCanonical(gen, gen) : gen,
-    subtitle,
-    size,
-    qty: n,
-    });
-  });
-
-  // === P3 → Tarjetas comparativas (desde columna H: descH) ===
-  Object.entries(qtyP3).forEach(([k, v]) => {
-      const n = Number(v || 0);
-      if (n <= 0) return;
-
-      const mm = k.match(COMPARATIVE_QUANTITY_KEY);
-      if (!mm) return;
-      const [, mKey, format] = mm;
-      const m = (materials || []).find(
-      (x) => `${x.dept}::${x.promoG}::${x.ean}` === mKey
-      );
-      if (!m) return;
-
-      const title = getCanonical(m.descH, m.descH); // comparativo = H
+      const description = getCanonical('comparative', material, signDescriptions[key]);
       const size = APARTAME_SIZES[format] ?? format;
       const isApartame = size !== format;
-      const usesReferenceTitle = size === "tcarta" || size === "cuarto";
-      const canonKey = m.ean || m.descH;
-      const letterTitle = usesReferenceTitle && getCanonical(canonKey, canonKey);
-      const apartame = isApartame ? getApartameOffer(m) : null;
+      const promotion = getComparativePromotion(material.promoG, material.discountLabel ?? material.descuentoPct);
+      if (size === 'tresxdos' && !allowsThreeForTwo(promotion)) continue;
+      const apartame = isApartame ? getApartameOffer(material) : null;
       if (apartame?.issue) {
-        skippedApartame.push({ id: k, title, issue: apartame.issue });
-        return;
+        skippedApartame.push({ id: key, title: description, issue: apartame.issue });
+        continue;
       }
-      const subtitle = vigenciaUnificada(
-      fmtDmy(toDate(m.vigDesde)),
-      fmtDmy(toDate(m.vigHasta))
-      );
-
-      const percent = size === "media"
-        ? getComparativePromotionPercent(m.promoG, m.discountLabel ?? m.descuentoPct)
-        : String(m.descuentoPct ?? "").trim() || null;
-      const precioRegular = m.precioRegular ?? null;
-      const precioPromocion = m.precioPromocion ?? null;
 
       items.push({
-      id: k,
-      kind: "comparative",
-      template: isApartame ? "apartame" : "standard",
-      title,
-      subtitle,
-      size,
-      qty: n,
-      percent,
-      precioRegular,
-      precioPromocion,
-      ...(usesReferenceTitle && { description: letterTitle && letterTitle !== canonKey ? letterTitle : m.descH }),
-      ...(isApartame && { anticipo: apartame.deposit }),
+        id: key,
+        kind: 'comparative',
+        template: isApartame ? 'apartame' : 'standard',
+        promotion,
+        description,
+        subtitle: vigenciaUnificada(fmtDmy(toDate(material.vigDesde)), fmtDmy(toDate(material.vigHasta))),
+        size,
+        qty,
+        precioRegular: material.precioRegular ?? null,
+        precioPromocion: material.precioPromocion ?? null,
+        ...(isApartame && { anticipo: apartame.deposit }),
       });
-    });
-
-    setPrintBatch({ items, skippedApartame });
-    setScreen(5);
-  };
+    }
+    return { items, skippedApartame };
+  }, [screen, qtyP2, qtyP3, promoDatesG, materialIndex, getCanonical, signDescriptions]);
 
 
   // ---------------- EXPORTACIÓN: Excel (utilidad) ---------------------------
@@ -373,6 +348,8 @@ export default function App(){
                 onReset={onReset}
                 onExport={onExport}
                 onExportExcel={onExportExcel}
+                saveCanonical={saveCanonical}
+                getCanonical={getCanonical}
               />
             </motion.div>
           )}
@@ -388,8 +365,9 @@ export default function App(){
                 qtyP3={qtyP3}
                 onQtyP3={onQtyP3}
                 selectedDepts={selectedDepts}
-                queryEAN={queryEAN}
-                setQueryEAN={setQueryEAN}
+                eanSearch={eanSearch}
+                setEANSearch={setEANSearch}
+                outsideFilters={outsideFilters}
                 promoDatesG={promoDatesG}
                 saveCanonical={saveCanonical}
                 getCanonical={getCanonical}

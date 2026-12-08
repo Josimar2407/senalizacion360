@@ -1,6 +1,7 @@
 import * as XLSX from 'xlsx';
 import { APARTAME_FORMAT, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, HEADERS_P2, QUARTER_APARTAME_FORMAT, SHEET_P2, SHEET_P3 } from './constants';
 import { toDate, fmtDmy, vigenciaUnificada, fechaNombreArchivoLocal } from './dateUtils';
+import { indexMaterialsByQuantityKey } from './materialKeys';
 
 export function exportExcel({ qtyP2, qtyP3, deptList, promoDatesG, materials, toNum=(x)=>Number(x||0) }){
   // ------- P2
@@ -37,10 +38,7 @@ export function exportExcel({ qtyP2, qtyP3, deptList, promoDatesG, materials, to
     HEADERS_P2.pescante, HEADERS_P2.tcarta, HEADERS_P2.media, HEADERS_P2.cuarto, HEADERS_P2.tresxdos,
     'Carta con Apartame', '1/4 Carta con Apartame',
   ];
-  const matIndex = new Map();
-  (materials||[]).forEach(mat=>{
-    matIndex.set(`${mat.dept}::${mat.promoG}::${mat.ean}`, mat);
-  });
+  const matIndex = indexMaterialsByQuantityKey(materials ?? []);
   const mapP3 = new Map();
   Object.entries(qtyP3||{}).forEach(([k,v])=>{
     const n = toNum(v); if(n<=0) return;

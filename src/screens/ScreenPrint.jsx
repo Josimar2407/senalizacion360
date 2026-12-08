@@ -7,7 +7,7 @@ import RaisedCentPrice from "../components/RaisedCentPrice";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { priceInCents } from "../utils/apartame";
 import { APARTAME_FORMAT } from "../utils/constants";
-import { cleanGenericDescription, extractSinglePercent, fmtMXN } from "../utils/formatUtils";
+import { fmtMXN } from "../utils/formatUtils";
 import "../components/SignTypography.css";
 
 const COMPARATIVE_QUARTER = "cuarto-comparativo";
@@ -42,15 +42,6 @@ function formatPrice(val) {
   return isNaN(num) ? val : num.toFixed(2);
 }
 
-function getPercentFromItem(it) {
-  if (it.kind === "comparative" && it.size === "media") return it.percent;
-  if (it?.percent) {
-    const m = String(it.percent).match(/(\d{1,3})/);
-    if (m) return Number(m[1]);
-  }
-  return extractSinglePercent(it?.title);
-}
-
 function explodeTiles(items) {
   const out = [];
   for (const it of items || []) {
@@ -60,14 +51,13 @@ function explodeTiles(items) {
       kind: it.kind,
       template: it.template,
       description: it.description,
-      title: String(it.title || "").trim(),
       subtitle: String(it.subtitle || "").trim(),
-      percent: getPercentFromItem(it),
+      promotion: it.promotion,
       precioRegular: it.precioRegular ?? null,
       precioPromocion: it.precioPromocion ?? null,
       anticipo: it.anticipo,
     };
-    const groupKey = base.percent == null ? "OFERTA" : `${base.percent}% de descuento`;
+    const groupKey = base.promotion.heading;
     for (let i = 0; i < qty; i++) {
       out.push({ ...base, groupKey });
     }
@@ -110,8 +100,8 @@ function generarPlanDeImpresion(items) {
     const qty = Number(it.qty || 0);
     if (qty <= 0) return;
     const formato = it.template === "apartame" && it.size === "tcarta" ? APARTAME_FORMAT : getPageFormat(it);
-    const pct = getPercentFromItem(it);
-    const cabecera = isHalfLetter(formato) ? "MEDIA CARTA" : pct ? `${pct}% de descuento` : 'OFERTA / SIN DESCUENTO';
+    const heading = it.promotion.heading;
+    const cabecera = isHalfLetter(formato) ? "MEDIA CARTA" : heading === 'OFERTA' ? 'OFERTA / SIN DESCUENTO' : heading;
     if (!agrupado[cabecera]) {
       agrupado[cabecera] = {};
     }
@@ -172,14 +162,15 @@ function ComparativePrices({ tile, scale, standardCurrency }) {
 function SignContent({ tile }) {
   const hasPrices = tile.precioRegular != null || tile.precioPromocion != null;
   const scale = 0.45;
-  const title = tile.kind === "generic" ? cleanGenericDescription(tile.description || tile.title) : tile.title;
-  const [titleArea, titleText] = useFitSignText(title, 150 * scale);
+  const title = tile.description;
+  const heading = tile.promotion.heading;
+  const [titleArea, titleText] = useFitSignText(`${heading}\n${title}`, 150 * scale);
   const [validityArea, validityText] = useFitSignText(tile.subtitle, 18 * scale);
 
   return (
     <div className={`sign-inner ${hasPrices ? 'has-prices' : 'no-prices'}`}>
       <div className="sign-band" ref={titleArea}>
-        <div className="sign-title" ref={titleText}>{title}</div>
+        <div className="sign-title" ref={titleText}>{heading}{title && <><br /><span>{title}</span></>}</div>
       </div>
       {hasPrices && <ComparativePrices tile={tile} scale={scale} />}
       <div className="sign-band sign-vigencia" ref={validityArea}>
@@ -195,10 +186,10 @@ function Page({ size, tiles }) {
     return (
       <div className="print-page landscape-sim pescante-page">
         {firstTile.kind === "generic" ? (
-          <GenericSign title={firstTile.description || firstTile.title} validity={firstTile.subtitle} />
+          <GenericSign title={firstTile.description} validity={firstTile.subtitle} />
         ) : (
           <GenericSign
-            title={firstTile.title}
+            title={firstTile.description}
             validity={firstTile.subtitle}
             prices={(
               <>

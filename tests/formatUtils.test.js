@@ -57,7 +57,7 @@ test("deja intactas las descripciones sin el patrón inicial completo", () => {
     "TODAS LAS FRAGANCIAS",
     "Selección de jabones",
     "OFERTA CON 20% DE DESCUENTO EN GILLETTE",
-    "HASTA 20% DE DESCUENTO EN GILLETTE",
+    "HASTA 20% DE DESCUENTO ENTRE MARCAS",
     "DEL 10% AL 20% DE DESCUENTO EN GILLETTE",
     "20% DE DESCUENTO ENTRE MARCAS PARTICIPANTES",
     "20% DE DESCUENTO",

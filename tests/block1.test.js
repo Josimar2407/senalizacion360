@@ -14,7 +14,7 @@ test("quita solo las variantes de prefijo inicial y conserva el mensaje comercia
     ["40% DE DESCEUNTO EN TODA LA LÍNEA", "TODA LA LÍNEA"],
     ["7,5% DESC EN SELECCIÓN DE CREMAS CON 10% DE UREA", "SELECCIÓN DE CREMAS CON 10% DE UREA"],
     ["15% DESCARTABLES Y PAÑUELOS", "DESCARTABLES Y PAÑUELOS"],
-    ["3x2 EN TODOS LOS JABONES", "3x2 EN TODOS LOS JABONES"],
+    ["3x2 EN TODOS LOS JABONES", "TODOS LOS JABONES"],
     ["20% AL 40% EN TODA LA LÍNEA", "20% AL 40% EN TODA LA LÍNEA"],
     ["20% – 40% EN TODA LA LÍNEA", "20% – 40% EN TODA LA LÍNEA"],
   ];
