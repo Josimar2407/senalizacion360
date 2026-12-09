@@ -1,4 +1,5 @@
 import React from "react";
+import PrintDescription from "./PrintDescription";
 import { useFitSignText } from "../hooks/useFitSignText";
 import RaisedCentPrice from "./RaisedCentPrice";
 import { PROMOTION_RESTRICTION } from "../utils/constants";
@@ -19,7 +20,7 @@ export default function FullLetterSign({ tile, scale = 1 }) {
   return (
     <div className={`full-letter-sign full-letter-sign--${variant}`} style={{ "--letter-scale": scale }}>
       <div className="full-letter-sign__section full-letter-sign__title-area" ref={titleAreaRef}>
-        <div className="full-letter-sign__title" ref={titleRef}>{title}</div>
+        <div className="full-letter-sign__title" ref={titleRef}><PrintDescription text={title} /></div>
       </div>
       {!isGeneric && (
         <>

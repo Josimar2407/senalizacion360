@@ -17,6 +17,39 @@
 }
 
 .half-letter-comparative__band { place-items: center; }
+.half-letter-comparative__regular { grid-row: 3; }
+.half-letter-comparative__promo { grid-row: 4; font-weight: 900; }
+.half-letter-comparative__notice { grid-row: 5; }
+.half-letter-comparative__validity { grid-row: 6; }
+
+.half-letter-comparative .raised-cent-price { display: grid; place-items: center; }
+
+.half-letter-comparative .raised-cent-price__reference,
+.half-letter-comparative .raised-cent-price__display {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: baseline;
+}
+
+/* Conserva el ajuste original incluso cuando la impresión restablece visibility. */
+.half-letter-comparative .raised-cent-price__reference { opacity: 0; gap: 0.12em; }
+.half-letter-comparative .raised-cent-price__reference .raised-cent-price__label { margin-inline-end: 0; }
+.half-letter-comparative__regular .raised-cent-price__reference > span:last-child { padding-inline: 0.06em; }
+
+.half-letter-comparative .raised-cent-price__label {
+  margin-inline-end: 0.25em;
+  padding-top: 0;
+  color: #111;
+  font-size: 0.48em;
+  font-weight: 900;
+}
+
+.half-letter-comparative .raised-cent-price sup { padding-top: 0; }
+.half-letter-comparative .raised-cent-price sup:first-of-type { font-size: 1em; }
+.half-letter-comparative .raised-cent-price sup:last-of-type {
+  align-self: flex-start;
+  margin-inline-start: 0.09em;
+}
 
 .half-letter-comparative__header {
   border-bottom: 0.5pt solid #777;

@@ -1,11 +1,21 @@
-/* Usa Avenir instalado localmente. Arial conserva un respaldo legible sin distribuir fuentes. */
+/* Avenir local tiene prioridad; Arial y Roboto cubren sistemas de escritorio y Android. */
 .generic-sign,
 .full-letter-sign,
 .half-letter-comparative,
 .quarter-letter-sign {
-  font-family: "Avenir Next LT Pro Condensed", "AvenirNext LT Pro Condensed",
-    "Avenir Next LT Pro Bold", "AvenirNext LT Pro Bold", Arial, sans-serif;
+  --sign-fonts: "Avenir Next LT Pro Condensed", "AvenirNext LT Pro Condensed",
+    "Avenir Next LT Pro Bold", "AvenirNext LT Pro Bold", Arial;
+  --description-fonts: var(--sign-fonts), Roboto, sans-serif;
+  font-family: var(--sign-fonts), sans-serif;
 }
+
+.print-description {
+  font-family: var(--description-fonts, inherit);
+  /* Engrosa el contorno sin cambiar la medida de avance de los caracteres. */
+  -webkit-text-stroke: 0.024em currentColor;
+}
+
+.print-description__brand { white-space: nowrap; }
 
 .raised-cent-price {
   display: flex;

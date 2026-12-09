@@ -28,6 +28,7 @@
 }
 
 .quarter-letter-sign__title-area { inset-block: var(--title-band); }
+.quarter-letter-sign--standard .quarter-letter-sign__title-area { transform: translateY(-15mm); }
 .quarter-letter-sign__regular { inset-block: var(--regular-band); }
 .quarter-letter-sign__promo { inset-block: var(--promo-band); }
 .quarter-letter-sign__validity-area { inset-block: var(--validity-band); }

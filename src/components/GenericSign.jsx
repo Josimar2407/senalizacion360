@@ -1,4 +1,5 @@
 import React from "react";
+import PrintDescription from "./PrintDescription";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { PROMOTION_RESTRICTION } from "../utils/constants";
 import "./GenericSign.css";
@@ -13,7 +14,7 @@ export default function GenericSign({ title, validity, prices }) {
   return (
     <div className={`generic-sign${prices ? " generic-sign--comparative" : ""}`}>
       <div className="generic-sign__title-area" ref={titleAreaRef}>
-        <div className="generic-sign__title" ref={titleRef}>{title}</div>
+        <div className="generic-sign__title" ref={titleRef}><PrintDescription text={title} /></div>
       </div>
       {prices && <div className="generic-sign__prices">{prices}</div>}
       <div className="generic-sign__notice" ref={noticeAreaRef}>

@@ -1,4 +1,5 @@
 import React from "react";
+import PrintDescription from "./PrintDescription";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { priceInCents } from "../utils/apartame";
 import "./QuarterLetterSign.css";
@@ -38,7 +39,7 @@ export default function QuarterLetterSign({ tile }) {
   return (
     <div className={`quarter-letter-sign quarter-letter-sign--${isApartame ? "apartame" : "standard"}`}>
       <div className="quarter-letter-sign__section quarter-letter-sign__title-area" ref={titleArea}>
-        <div className="quarter-letter-sign__title" ref={titleText}>{title}</div>
+        <div className="quarter-letter-sign__title" ref={titleText}><PrintDescription text={title} /></div>
       </div>
       <QuarterPrice price={tile.precioRegular} regular />
       <QuarterPrice price={tile.precioPromocion} />

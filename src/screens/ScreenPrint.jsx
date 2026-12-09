@@ -4,10 +4,10 @@ import FullLetterSign from "../components/FullLetterSign";
 import HalfLetterComparativeSign from "../components/HalfLetterComparativeSign";
 import QuarterLetterSign from "../components/QuarterLetterSign";
 import RaisedCentPrice from "../components/RaisedCentPrice";
+import PrintDescription from "../components/PrintDescription";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { priceInCents } from "../utils/apartame";
 import { APARTAME_FORMAT } from "../utils/constants";
-import { fmtMXN } from "../utils/formatUtils";
 import "../components/SignTypography.css";
 
 const COMPARATIVE_QUARTER = "cuarto-comparativo";
@@ -134,9 +134,9 @@ function generarPlanDeImpresion(items) {
   return planAgrupado;
 }
 
-function SignPrice({ label, amount, regular = false, scale, standardCurrency = false }) {
-  const basePrice = standardCurrency ? fmtMXN(amount) : formatPrice(amount);
-  const price = standardCurrency || basePrice === '' ? basePrice : `$${basePrice}`;
+function SignPrice({ label, amount, regular = false, scale }) {
+  const basePrice = formatPrice(amount);
+  const price = basePrice === '' ? '' : `$${basePrice}`;
   const [areaRef, priceRef] = useFitSignText(price, (regular ? 72 : 102) * scale);
   return (
     <div className={`sign-band ${regular ? 'regular-row' : 'promo-row'}`} ref={areaRef}>
@@ -150,11 +150,11 @@ function SignPrice({ label, amount, regular = false, scale, standardCurrency = f
   );
 }
 
-function ComparativePrices({ tile, scale, standardCurrency }) {
+function ComparativePrices({ tile, scale }) {
   return (
     <>
-      <SignPrice label="DE:" amount={tile.precioRegular} regular scale={scale} standardCurrency={standardCurrency} />
-      <SignPrice label="A:" amount={tile.precioPromocion} scale={scale} standardCurrency={standardCurrency} />
+      <SignPrice label="DE:" amount={tile.precioRegular} regular scale={scale} />
+      <SignPrice label="A:" amount={tile.precioPromocion} scale={scale} />
     </>
   );
 }
@@ -170,7 +170,7 @@ function SignContent({ tile }) {
   return (
     <div className={`sign-inner ${hasPrices ? 'has-prices' : 'no-prices'}`}>
       <div className="sign-band" ref={titleArea}>
-        <div className="sign-title" ref={titleText}>{heading}{title && <><br /><span>{title}</span></>}</div>
+        <div className="sign-title" ref={titleText}>{heading}{title && <><br /><PrintDescription text={title} /></>}</div>
       </div>
       {hasPrices && <ComparativePrices tile={tile} scale={scale} />}
       <div className="sign-band sign-vigencia" ref={validityArea}>
@@ -229,11 +229,7 @@ function Page({ size, tiles }) {
         <div className="grid-wrap half-letter-grid">
           {tiles.map((tile, i) => size === "media"
             ? <FullLetterSign key={i} tile={tile} scale={0.65} />
-            : <HalfLetterComparativeSign
-                key={i}
-                tile={tile}
-                prices={<ComparativePrices tile={tile} scale={0.74} standardCurrency />}
-              />)}
+            : <HalfLetterComparativeSign key={i} tile={tile} />)}
         </div>
       </div>
     );
@@ -364,8 +360,6 @@ export default function ScreenPrint({ batch }) {
         background: #64748b; transform: rotate(-10deg);
       }
       .print-page .promo { color: #b91c1c; font-weight: 900; }
-      .print-page .half-letter-comparative .regular, .print-page .half-letter-comparative .promo { color: #0d0d0d; }
-      .print-page .half-letter-comparative .regular::after { content: none; }
       .sign-inner .sign-vigencia { color: #334155; font-weight: 700; line-height: 1.1; }
 
       /* Estilos del Plan de Impresión */
