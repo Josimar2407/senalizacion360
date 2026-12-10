@@ -10,6 +10,10 @@ export function createScanCallback(onEAN) {
   };
 }
 
+export function isExactEANSearch(query, scanned) {
+  return Boolean(query) && (scanned || /^\d{12,14}$/.test(query));
+}
+
 export function searchComparatives(materials, selectedDepts, selectedPromos, search) {
   const depts = new Set(selectedDepts);
   const promos = new Set(selectedPromos);
@@ -18,7 +22,7 @@ export function searchComparatives(materials, selectedDepts, selectedPromos, sea
   const query = digitsOnly(search.value);
   const ean = normalizeEAN(query);
 
-  if (search.scanned && ean) {
+  if (isExactEANSearch(query, search.scanned)) {
     const matches = materials.filter((material) => normalizeEAN(material.ean) === ean);
     return { matches, outsideFilters: matches.some((material) => !inFilters(material)) };
   }

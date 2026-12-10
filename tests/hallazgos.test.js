@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createScanCallback, searchComparatives } from '../src/utils/comparativeSearch.js';
+import { getMaterialCardEntries } from '../src/utils/materialKeys.js';
 import { allowsThreeForTwo, cleanGenericDescription, getComparativePromotion, getComparativePromotionPercent, parsePromotion } from '../src/utils/formatUtils.js';
 import { createDescriptionResolver, upsertCatalog } from '../src/utils/catalog.js';
 
@@ -33,6 +34,33 @@ test('H01: el escaneo busca coincidencias exactas y conserva la búsqueda manual
   assert.deepEqual(search('67890', false).matches, [matches[0], matches[2]]);
   assert.deepEqual(depts, ['060']);
   assert.deepEqual(promos, ['060::PROMO A']);
+});
+
+test('H01.1: escribir un EAN completo usa los mismos resultados exactos que escanear', () => {
+  const product = { ean: '2500084267361', descH: '4373 26 SUMMER DAY', dept: '045', promoG: 'PROMO B' };
+  const similarGTIN = { ean: '25000842673619', dept: '060', promoG: 'PROMO A' };
+  const materials = [...matches, product, similarGTIN];
+  const search = (value, scanned = false) => searchComparatives(materials, ['060'], ['060::PROMO A'], { value, scanned });
+
+  assert.deepEqual(search(product.ean), { matches: [product], outsideFilters: true });
+  assert.deepEqual(search(product.ean), search(product.ean, true));
+  assert.deepEqual(search('0123456789012'), { matches: matches.slice(0, 2), outsideFilters: true });
+  assert.deepEqual(search('123456789012').matches, matches.slice(0, 2));
+  assert.deepEqual(search('0000000009997'), { matches: [], outsideFilters: false });
+  assert.deepEqual(search('84267').matches, [similarGTIN]);
+  assert.deepEqual(search('').matches, [matches[0], matches[2], similarGTIN]);
+});
+
+test('H01.1: las filas repetidas tienen claves de tarjeta distintas y conservan su clave de cantidad', () => {
+  const duplicate = { ...matches[0], descH: 'Otra fila de la misma promoción' };
+  const materials = [matches[0], duplicate, matches[2]];
+  const entries = getMaterialCardEntries(materials);
+
+  assert.deepEqual(entries.map(({ material }) => material), materials);
+  assert.equal(new Set(entries.map(({ cardKey }) => cardKey)).size, materials.length);
+  assert.equal(entries[0].quantityKey, entries[1].quantityKey);
+  assert.equal(getMaterialCardEntries([matches[2]])[0].cardKey, entries[2].cardKey);
+  assert.deepEqual(getMaterialCardEntries(materials.slice(0, 2)), entries.slice(0, 2));
 });
 
 test('H02: reconoce tipo, encabezado y descripción para los cinco ejemplos', () => {

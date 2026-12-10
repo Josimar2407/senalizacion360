@@ -6,12 +6,11 @@ import NumberInput from '../components/NumberInput';
 import CanonicalDescriptionEditor from '../components/CanonicalDescriptionEditor';
 import usePreserveScrollOnDeps from '../hooks/usePreserveScrollOnDeps';
 import { fmtDmy, vigenciaUnificada, toDate } from '../utils/dateUtils';
-import { allowsThreeForTwo, getComparativePromotion } from '../utils/formatUtils';
+import { allowsThreeForTwo, digitsOnly, getComparativePromotion } from '../utils/formatUtils';
 import { APARTAME_FORMAT, LETTER_QUANTITY_LIMIT, QUARTER_APARTAME_FORMAT } from '../utils/constants';
 import { getApartameOffer } from '../utils/apartame';
-import { getMaterialQuantityKey } from '../utils/materialKeys';
-
-import { createScanCallback } from '../utils/comparativeSearch';
+import { getMaterialCardEntries } from '../utils/materialKeys';
+import { createScanCallback, isExactEANSearch } from '../utils/comparativeSearch';
 
 // Configuración de Hojas
 function getFormatConfig(key) {
@@ -68,13 +67,14 @@ export default function Screen3({
   promoDatesG,
   saveCanonical, getCanonical
 }) {
-  const mats = useMemo(
-    () => eanSearch.scanned ? visibleMaterialsAll : visibleMaterialsAll.slice(0, limitP3),
-    [visibleMaterialsAll, limitP3, eanSearch.scanned]
+  const exactSearch = isExactEANSearch(eanSearch.value, eanSearch.scanned);
+  const cards = useMemo(
+    () => getMaterialCardEntries(exactSearch ? visibleMaterialsAll : visibleMaterialsAll.slice(0, limitP3)),
+    [visibleMaterialsAll, limitP3, exactSearch]
   );
 
   const listRef = useRef(null);
-  const { runScrollSafe } = usePreserveScrollOnDeps(listRef, [mats.length]);
+  const { runScrollSafe } = usePreserveScrollOnDeps(listRef, [cards.length]);
 
   const [activeModalMaterial, setActiveModalMaterial] = useState(null);
   const activeApartame = activeModalMaterial && getApartameOffer(activeModalMaterial);
@@ -115,6 +115,7 @@ export default function Screen3({
     const onCode = createScanCallback((value) => {
       if (cancelled) return;
       setEANSearch({ value, scanned: true });
+      setActiveModalMaterial(null);
       setScanSession(null);
     });
     const timer = setTimeout(async () => {
@@ -312,7 +313,7 @@ export default function Screen3({
             pattern="[0-9]*"
             autoComplete="off"
             value={eanSearch.value}
-            onChange={(e) => setEANSearch({ value: e.target.value.replace(/\D/g, ''), scanned: false })}
+            onChange={(e) => setEANSearch({ value: digitsOnly(e.target.value), scanned: false })}
             onFocus={(e)=> e.target.select()}
             placeholder='Escanear / escribir EAN…'
             style={{
@@ -342,7 +343,7 @@ export default function Screen3({
         )}
         {scanError && <div role="alert" style={{ color: '#b91c1c', fontSize: '13px', marginTop: '4px' }}>{scanError}</div>}
         {eanSearch.value && visibleMaterialsAll.length === 0 && (
-          <p role="status">{eanSearch.scanned ? 'No se encontró el EAN en el Excel cargado.' : 'No hay coincidencias con los filtros actuales.'}</p>
+          <p role="status">{exactSearch ? 'No se encontró el EAN en el Excel cargado.' : 'No hay coincidencias con los filtros actuales.'}</p>
         )}
         {outsideFilters && <p role="status">La búsqueda incluye coincidencias fuera de los filtros actuales.</p>}
       </div>
@@ -350,8 +351,7 @@ export default function Screen3({
       {/* GRID DE COMPARATIVOS */}
       <div ref={listRef} className='p3-wrap'>
         <div className="promo-wrap">
-          {mats.map(m => {
-            const mKey = getMaterialQuantityKey(m);
+          {cards.map(({ material: m, quantityKey: mKey, cardKey }) => {
             const finalTitle = getCanonical('comparative', m) || '(Sin descripción)';
 
             const pKey  = `${m.dept}::${m.promoG}`;
@@ -370,7 +370,7 @@ export default function Screen3({
             });
 
             return (
-              <div className="sign-card" key={mKey}>
+              <div className="sign-card" key={cardKey}>
                 {/* ✨ SELLO VISUAL DE "SOLICITADO" EN SCREEN 3 */}
                 {isRequested && <div className="stamp-requested">SOLICITADO</div>}
 
@@ -379,7 +379,7 @@ export default function Screen3({
                   onClick={openMaterial}
                 >
                   <div className="head-title">{headRaw}</div>
-                  {m.ean && <div className="head-ean">EAN: {m.ean}{eanSearch.scanned && <> · Depto. {m.dept}</>}</div>}
+                  {m.ean && <div className="head-ean">EAN: {m.ean}{exactSearch && <> · Depto. {m.dept}</>}</div>}
                 </div>
                 
                 <div 
@@ -410,7 +410,7 @@ export default function Screen3({
           })}
         </div>
 
-        {visibleMaterialsAll.length > mats.length && (
+        {visibleMaterialsAll.length > cards.length && (
           <div style={{ textAlign: 'center', padding: '12px 0 84px' }}>
             <button className='btn-pill btn-pill-dark' onClick={loadMore}>Cargar 30 más</button>
           </div>

@@ -8,6 +8,17 @@ export function getMaterialQuantityKey(material) {
   return JSON.stringify([material.dept, material.promoG, material.descH ?? '']);
 }
 
+export function getMaterialCardEntries(materials) {
+  const occurrences = new Map();
+  return materials.map((material) => {
+    const quantityKey = getMaterialQuantityKey(material);
+    const occurrence = occurrences.get(quantityKey) ?? 0;
+    occurrences.set(quantityKey, occurrence + 1);
+    // Las filas repetidas conservan su clave de captura, pero cada tarjeta necesita su propia clave de React.
+    return { material, quantityKey, cardKey: JSON.stringify([quantityKey, occurrence]) };
+  });
+}
+
 export function indexMaterialsByQuantityKey(materials) {
   const index = new Map();
   for (const material of materials) {
