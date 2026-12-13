@@ -1,7 +1,6 @@
 import React from "react";
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import * as XLSX from 'xlsx';
 
 // UI
 import BottomNav, { FOOTER_H } from './components/BottomNav';
@@ -12,15 +11,16 @@ import Screen4 from './screens/Screen4';
 import ScreenPrint from './screens/ScreenPrint';
 
 // Utils / constants
-import { IDX, APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
+import { APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
 import { getApartameOffer } from './utils/apartame';
-import { allowsThreeForTwo, getComparativePromotion, parsePromotion, toNum } from './utils/formatUtils';
+import { allowsThreeForTwo, getComparativePromotion, parsePromotion } from './utils/formatUtils';
 import { fmtDmy, toDate, fechaNombreArchivoLocal, vigenciaUnificada } from './utils/dateUtils';
 import { saveStateRaw, loadState, clearState, useDebouncedEffect } from './utils/storage';
 import { createDescriptionResolver, loadCatalog, upsertCatalog } from './utils/catalog';
 import { searchComparatives } from './utils/comparativeSearch';
 import { indexMaterialsByQuantityKey, restoreComparativeQuantities } from './utils/materialKeys';
 import { exportExcel } from './utils/exportExcel';
+import { importPromotions, PromotionImportError } from './utils/importPromotions';
 
 export default function App(){
   // ---------------- Navegación con animación izquierda/derecha ----------------
@@ -56,6 +56,8 @@ export default function App(){
   const [limitP2, setLimitP2] = useState(139); //Eliminar
   const [limitP3, setLimitP3] = useState(139); //Eliminar
   const [exportMsg, setExportMsg] = useState('');
+  const [importError, setImportError] = useState('');
+  const importRequest = useRef(0);
   const [signDescriptions, setSignDescriptions] = useState({});
   const [catalog, setCatalog] = useState(loadCatalog);
   const catalogRef = useRef(catalog);
@@ -84,92 +86,29 @@ export default function App(){
   }, [screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3, signDescriptions], 500);
 
   // ---------------- Carga Excel + normalización ------------------------------
-  const handleFile = async (file)=>{
-    const data = await file.arrayBuffer();
-    const wb = XLSX.read(data, { type:'array' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    const { s: firstCell } = XLSX.utils.decode_range(ws['!ref'] || 'A1');
-    // header:1 devuelve AOA, defval:'' evita undefined
-    const aoa = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
-    const body = (aoa||[]).slice(1); // quita encabezado
-
-    // 1) Catálogo de departamentos
-    const mapDept = new Map();
-    body.forEach(r=>{
-      const code = String(r[IDX.DEPT] ?? '').trim();
-      if(!code) return;
-      if(!mapDept.has(code)){
-        const name = String(r[IDX.DEPT_NAME] ?? '').trim();
-        const label = name ? `${code} ${name}` : code;
-        mapDept.set(code, { code, name, label });
+  const handleFile = async (file) => {
+    const request = ++importRequest.current;
+    setImportError('');
+    try {
+      const data = await file.arrayBuffer();
+      if (request !== importRequest.current) return false;
+      const result = importPromotions(data);
+      setDeptList(result.deptList);
+      setMaterials(result.materials);
+      setPromoDatesG(result.promoDatesG);
+      setLimitP2(75);
+      setLimitP3(75);
+      return true;
+    } catch (error) {
+      if (request === importRequest.current) {
+        setImportError(error instanceof PromotionImportError
+          ? error.message
+          : 'No se pudo leer el archivo de promociones. Revisa que esté completo e inténtalo de nuevo.');
       }
-    });
-    setDeptList(Array.from(mapDept.values()).sort((a,b)=> String(a.code).localeCompare(String(b.code),'es',{numeric:true})));
-
-    // 2) Materiales (respeta Ajuste 2/3: AA como total, si no, suma Bodega+Piso+Ext)
-    const mats = body
-      .map((r, index)=>{
-        const dept   = String(r[IDX.DEPT] ?? '').trim();
-        const promoG = String(r[IDX.G_PROMO] ?? '').trim();  // col G (genérico)
-        const descH  = String(r[IDX.H_DESC] ?? '').trim();   // col H (comparativo)
-        if(!dept || !promoG) return null;
-
-        const rowIndex = firstCell.r + index + 1;
-        const percentCell = ws[XLSX.utils.encode_cell({ r: rowIndex, c: firstCell.c + IDX.Q_DESC_PCT })];
-        const eanCell = ws[XLSX.utils.encode_cell({ r: rowIndex, c: firstCell.c + IDX.K_EAN })];
-        const formattedEAN = typeof r[IDX.K_EAN] === 'number' && /^\d+$/.test(eanCell?.w ?? '') ? eanCell.w : null;
-        const discountLabel = percentCell?.w?.trim();
-
-        const invTotal = (()=>{ // prioriza AA; si 0/empty, calcula manual
-          const aa = toNum(r[IDX.AA_TOTAL]);
-          if(aa>0) return aa;
-          return toNum(r[IDX.C_BODEGA]) + toNum(r[IDX.D_PISO]) + toNum(r[IDX.E_EXT]) + toNum(r[IDX.F_EXT2]);
-        })();
-
-        return {
-          dept,
-          deptName: String(r[IDX.DEPT_NAME] ?? '').trim(),
-          promoG,
-          descH,
-          ean: formattedEAN ?? String(r[IDX.K_EAN] ?? '').trim(),
-          invBodega: r[IDX.C_BODEGA],
-          invPiso:   r[IDX.D_PISO],
-          ext1:      r[IDX.E_EXT],
-          ext2:      r[IDX.F_EXT2],
-          invTotal,
-          precioRegular:   r[IDX.O_PREG],
-          precioPromocion: r[IDX.P_PPROMO],
-          descuentoPct:    r[IDX.Q_DESC_PCT],
-          ...(discountLabel?.endsWith('%') && { discountLabel }),
-          centros: r[IDX.W_CENTROS],
-          vigDesde: r[IDX.S_VIG_INICIO],
-          vigHasta: r[IDX.T_VIG_FIN],
-        };
-      })
-      .filter(Boolean)
-      .filter(m=> toNum(m.invTotal) > 0) // solo con existencia visible
-      .sort((a,b)=> toNum(b.invTotal) - toNum(a.invTotal)); // más stock arriba
-
-    setMaterials(mats);
-
-    // 3) Vigencias unificadas por (dept::gen)
-    const acc = new Map();
-    mats.forEach(m=>{
-      const key = `${m.dept}::${m.promoG}`;
-      const dIni = toDate(m.vigDesde);
-      const dFin = toDate(m.vigHasta);
-      const prev = acc.get(key) || { desde:null, hasta:null };
-      const desde = prev.desde && dIni ? (dIni < prev.desde ? dIni : prev.desde) : (prev.desde || dIni);
-      const hasta = prev.hasta && dFin ? (dFin > prev.hasta ? dFin : prev.hasta) : (prev.hasta || dFin);
-      acc.set(key, { desde, hasta });
-    });
-    const obj = {};
-    acc.forEach((v,k)=>{ obj[k] = { desde: fmtDmy(v.desde), hasta: fmtDmy(v.hasta) }; });
-    setPromoDatesG(obj);
-
-    // 4) Resetea límites de listas
-    setLimitP2(75); setLimitP3(75);
+      return false;
+    }
   };
+
 
   // ---------------- Listas derivadas (P2/P3) ---------------------------------
   // Lista única de promos genéricas visibles según deptos seleccionados
@@ -224,12 +163,15 @@ export default function App(){
   };
   const toggleDept = (code)=> setSelectedDepts(prev=> prev.includes(code)? prev.filter(c=> c!==code) : [...prev, code]);
   const onReset = ()=>{
-    if(!window.confirm('¿Seguro que quieres reiniciar? Esto borrará lo capturado.')) return;
+    if(!window.confirm('¿Seguro que quieres reiniciar? Esto borrará lo capturado.')) return false;
+    importRequest.current++;
+    setImportError('');
     setMaterials([]); setDeptList([]); setSelectedDepts([]);
     setPromoDatesG({}); setQtyP2({}); setCheckedP2({}); setQtyP3({});
     setSignDescriptions({});
     setOpenP2({}); setOpenP3({}); setEANSearch({ value: '', scanned: false });
     clearState();
+    return true;
   };
 
   const getCanonical = useMemo(() => createDescriptionResolver(catalog, materials), [catalog, materials]);
@@ -328,7 +270,7 @@ export default function App(){
         <AnimatePresence mode='wait' custom={direction}>
           {screen===1 && (
             <motion.div key='s1' custom={direction} variants={variants} initial='enter' animate='center' exit='exit'>
-              <Screen1 onFile={handleFile} deptList={deptList} selectedDepts={selectedDepts} toggleDept={toggleDept} onReset={onReset} />
+              <Screen1 onFile={handleFile} importError={importError} deptList={deptList} selectedDepts={selectedDepts} toggleDept={toggleDept} onReset={onReset} />
             </motion.div>
           )}
 

@@ -9,6 +9,7 @@ const ROW_H = 88;
 
 export default function Screen1({
   onFile,
+  importError,
   deptList = [],
   selectedDepts = [],
   toggleDept,
@@ -18,19 +19,16 @@ export default function Screen1({
   const fileRef = useRef(null);
 
   const openFile = () => fileRef.current?.click();
-  const onPick = (e) => {
-    const f = e.target.files?.[0];
-    if (f) {
-      setFileName(f.name);
-      onFile?.(f);
-    }
+  const onPick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (file && await onFile?.(file)) setFileName(file.name);
   };
 
-  // Reinicia todo: UI + input + callback externo
   const handleReset = () => {
+    if (onReset?.() === false) return;
     setFileName("");
     if (fileRef.current) fileRef.current.value = "";
-    onReset?.();
   };
 
   const sortedDepts = useMemo(() => {
@@ -101,6 +99,12 @@ export default function Screen1({
           />
         </div>
       </div>
+
+      {importError && (
+        <p role="alert" className="px-4 pt-3 max-w-4xl mx-auto text-sm text-red-700">
+          {importError}
+        </p>
+      )}
 
       {/* LISTA */}
       <div className="px-4 pb-6 pt-3 w-full max-w-4xl mx-auto">
