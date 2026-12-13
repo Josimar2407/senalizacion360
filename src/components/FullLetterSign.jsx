@@ -1,5 +1,6 @@
 import React from "react";
 import PrintDescription from "./PrintDescription";
+import PrintValidity from "./PrintValidity";
 import { useFitSignText } from "../hooks/useFitSignText";
 import RaisedCentPrice from "./RaisedCentPrice";
 import { PROMOTION_RESTRICTION } from "../utils/constants";
@@ -15,7 +16,6 @@ export default function FullLetterSign({ tile, scale = 1 }) {
   const validitySize = tile.subtitle?.length > 44 ? 25.33 : isGeneric ? 32 : 29.33;
   const [titleAreaRef, titleRef] = useFitSignText(title, (isGeneric ? 128 : 104) * scale);
   const [noticeAreaRef, noticeRef] = useFitSignText(PROMOTION_RESTRICTION, 26.67 * scale);
-  const [validityAreaRef, validityRef] = useFitSignText(tile.subtitle, validitySize * scale);
 
   return (
     <div className={`full-letter-sign full-letter-sign--${variant}`} style={{ "--letter-scale": scale }}>
@@ -40,9 +40,9 @@ export default function FullLetterSign({ tile, scale = 1 }) {
         <div ref={noticeRef}>{PROMOTION_RESTRICTION}</div>
       </div>
       {tile.subtitle && (
-        <div className="full-letter-sign__section full-letter-sign__validity" ref={validityAreaRef}>
-          <div ref={validityRef}>{tile.subtitle}</div>
-        </div>
+        <PrintValidity className="full-letter-sign__section full-letter-sign__validity" maxSize={validitySize * scale}>
+          {tile.subtitle}
+        </PrintValidity>
       )}
     </div>
   );

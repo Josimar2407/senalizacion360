@@ -1,5 +1,6 @@
 import React from "react";
 import PrintDescription from "./PrintDescription";
+import PrintValidity from "./PrintValidity";
 import RaisedCentPrice from "./RaisedCentPrice";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { PROMOTION_RESTRICTION } from "../utils/constants";
@@ -13,7 +14,6 @@ export default function HalfLetterComparativeSign({ tile }) {
   const [headingArea, headingText] = useFitSignText(heading, percent == null ? 115 : 196);
   const [titleArea, titleText] = useFitSignText(title, 63);
   const [noticeArea, noticeText] = useFitSignText(PROMOTION_RESTRICTION, 20);
-  const [validityArea, validityText] = useFitSignText(tile.subtitle, 20);
 
   return (
     <div className="half-letter-comparative">
@@ -33,9 +33,9 @@ export default function HalfLetterComparativeSign({ tile }) {
       <div className="half-letter-comparative__band half-letter-comparative__notice" ref={noticeArea}>
         <div ref={noticeText}>{PROMOTION_RESTRICTION}</div>
       </div>
-      <div className="half-letter-comparative__band half-letter-comparative__validity" ref={validityArea}>
-        <div ref={validityText}>{tile.subtitle}</div>
-      </div>
+      <PrintValidity className="half-letter-comparative__band half-letter-comparative__validity" maxSize={20}>
+        {tile.subtitle}
+      </PrintValidity>
     </div>
   );
 }

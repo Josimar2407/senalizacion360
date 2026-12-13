@@ -1,5 +1,6 @@
 import React from "react";
 import PrintDescription from "./PrintDescription";
+import PrintValidity from "./PrintValidity";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { priceInCents } from "../utils/apartame";
 import "./QuarterLetterSign.css";
@@ -33,7 +34,6 @@ export default function QuarterLetterSign({ tile }) {
   const validity = tile.subtitle && (isApartame ? tile.subtitle : `VIGENCIA: ${tile.subtitle}`);
   const deposit = isApartame ? `$${pesoFormat.format(tile.anticipo)}` : "";
   const [titleArea, titleText] = useFitSignText(title, 36);
-  const [validityArea, validityText] = useFitSignText(validity, 16);
   const [depositArea, depositText] = useFitSignText(deposit, 36);
 
   return (
@@ -52,9 +52,9 @@ export default function QuarterLetterSign({ tile }) {
         </div>
       )}
       {validity && (
-        <div className="quarter-letter-sign__section quarter-letter-sign__validity-area" ref={validityArea}>
-          <div ref={validityText}>{validity}</div>
-        </div>
+        <PrintValidity className="quarter-letter-sign__section quarter-letter-sign__validity-area" maxSize={16}>
+          {validity}
+        </PrintValidity>
       )}
     </div>
   );

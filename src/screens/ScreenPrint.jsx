@@ -5,6 +5,7 @@ import HalfLetterComparativeSign from "../components/HalfLetterComparativeSign";
 import QuarterLetterSign from "../components/QuarterLetterSign";
 import RaisedCentPrice from "../components/RaisedCentPrice";
 import PrintDescription from "../components/PrintDescription";
+import PrintValidity from "../components/PrintValidity";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { priceInCents } from "../utils/apartame";
 import { APARTAME_FORMAT } from "../utils/constants";
@@ -165,7 +166,6 @@ function SignContent({ tile }) {
   const title = tile.description;
   const heading = tile.promotion.heading;
   const [titleArea, titleText] = useFitSignText(`${heading}\n${title}`, 150 * scale);
-  const [validityArea, validityText] = useFitSignText(tile.subtitle, 18 * scale);
 
   return (
     <div className={`sign-inner ${hasPrices ? 'has-prices' : 'no-prices'}`}>
@@ -173,9 +173,9 @@ function SignContent({ tile }) {
         <div className="sign-title" ref={titleText}>{heading}{title && <><br /><PrintDescription text={title} /></>}</div>
       </div>
       {hasPrices && <ComparativePrices tile={tile} scale={scale} />}
-      <div className="sign-band sign-vigencia" ref={validityArea}>
-        <span ref={validityText}>{tile.subtitle}</span>
-      </div>
+      <PrintValidity className="sign-band sign-vigencia" maxSize={18 * scale} minimumSize={8}>
+        {tile.subtitle}
+      </PrintValidity>
     </div>
   );
 }
@@ -362,6 +362,13 @@ export default function ScreenPrint({ batch }) {
       .print-page .promo { color: #b91c1c; font-weight: 900; }
       .sign-inner .sign-vigencia { color: #334155; font-weight: 700; line-height: 1.1; }
 
+      .validity-fit-warning { display: none; color: #9a3412; }
+      .plan-root:has(.print-validity[data-fit-overflow]) .validity-fit-warning { display: block; }
+      .print-page:has(.print-validity[data-fit-overflow]) { overflow: visible; }
+      @media screen {
+        .print-validity[data-fit-overflow] { outline: 2px solid #b45309; }
+      }
+
       /* Estilos del Plan de Impresión */
       .print-plan-container {
         margin: 20px auto; max-width: 1056px; padding: 20px;
@@ -445,6 +452,10 @@ export default function ScreenPrint({ batch }) {
           )}
         </div>
       </div>
+
+      <p className="no-print print-plan-container validity-fit-warning" role="status">
+        Revisa las vigencias marcadas. Superan el ancho disponible aun con el tamaño mínimo de letra.
+      </p>
 
       {skippedApartame.length > 0 && (
         <div className="no-print print-plan-container" role="alert">
