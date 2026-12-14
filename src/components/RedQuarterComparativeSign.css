@@ -1,0 +1,48 @@
+/* Composición en tinta negra para el cuarto de papel rojo. */
+.red-quarter-comparative {
+  --title-band: 54.5% 28.6%;
+  --regular-band: 71.4% 22.8%;
+  --promo-band: 77.2% 11.3%;
+  --validity-band: 88.7% 8.2%;
+}
+
+.red-quarter-comparative .quarter-letter-sign__title {
+  max-width: 2.2in;
+  line-height: 1.15;
+}
+
+.red-quarter-comparative .quarter-letter-sign__regular,
+.red-quarter-comparative .quarter-letter-sign__promo {
+  inset-inline-start: 0.9in;
+}
+
+.red-quarter-comparative .quarter-letter-sign__price {
+  display: grid;
+  grid-template-columns: 0.48in max-content;
+  column-gap: 0.09in;
+  justify-self: start;
+}
+
+.red-quarter-comparative .quarter-letter-sign__label {
+  text-align: right;
+  font-size: 0.41em;
+}
+
+.red-quarter-comparative .quarter-letter-sign__value sup:first-child {
+  font-size: 0.51em;
+}
+
+.red-quarter-comparative .quarter-letter-sign__value sup:last-child {
+  font-size: 0.41em;
+}
+
+.red-quarter-comparative .quarter-letter-sign__regular .quarter-letter-sign__label,
+.red-quarter-comparative .quarter-letter-sign__regular .quarter-letter-sign__value sup {
+  font-size: 0.78em;
+}
+
+.red-quarter-comparative .quarter-letter-sign__regular .quarter-letter-sign__value::after {
+  inset-inline: 1% 15%;
+  border-top-width: 2.6pt;
+  transform: rotate(13deg);
+}

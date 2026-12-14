@@ -33,6 +33,7 @@ export const PROMOTION_RESTRICTION = "NO APLICA CON OTRAS PROMOCIONES";
 
 export const APARTAME_FORMAT = "tcarta-apartame";
 export const QUARTER_APARTAME_FORMAT = "cuarto-apartame";
+export const RED_QUARTER_TEMPLATE = "red-quarter";
 export const APARTAME_SIZES = {
   [APARTAME_FORMAT]: "tcarta",
   [QUARTER_APARTAME_FORMAT]: "cuarto",

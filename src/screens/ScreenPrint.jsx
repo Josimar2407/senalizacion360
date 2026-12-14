@@ -3,15 +3,17 @@ import GenericSign from "../components/GenericSign";
 import FullLetterSign from "../components/FullLetterSign";
 import HalfLetterComparativeSign from "../components/HalfLetterComparativeSign";
 import QuarterLetterSign from "../components/QuarterLetterSign";
+import RedQuarterComparativeSign from "../components/RedQuarterComparativeSign";
 import RaisedCentPrice from "../components/RaisedCentPrice";
 import PrintDescription from "../components/PrintDescription";
 import PrintValidity from "../components/PrintValidity";
 import { useFitSignText } from "../hooks/useFitSignText";
 import { priceInCents } from "../utils/apartame";
-import { APARTAME_FORMAT } from "../utils/constants";
+import { APARTAME_FORMAT, RED_QUARTER_TEMPLATE } from "../utils/constants";
 import "../components/SignTypography.css";
 
 const COMPARATIVE_QUARTER = "cuarto-comparativo";
+const RED_COMPARATIVE_QUARTER = "cuarto-comparativo-rojo";
 const COMPARATIVE_HALF = "media-comparativa";
 
 const CAPACITY = {
@@ -23,6 +25,7 @@ const CAPACITY = {
   [COMPARATIVE_HALF]: 2,
   cuarto: 4,
   [COMPARATIVE_QUARTER]: 4,
+  [RED_COMPARATIVE_QUARTER]: 4,
 };
 
 const SIZE_LABEL = {
@@ -33,6 +36,7 @@ const SIZE_LABEL = {
   [COMPARATIVE_HALF]: "1/2 Carta comparativa",
   cuarto: "1/4 Carta",
   [COMPARATIVE_QUARTER]: "1/4 Carta comparativa",
+  [RED_COMPARATIVE_QUARTER]: "1/4 Carta comparativa roja",
   tresxdos: "3x2",
 };
 
@@ -88,7 +92,9 @@ const isLandscape = (size) => size === "pescante" || isHalfLetter(size);
 
 function getPageFormat(item) {
   if (item.kind === "comparative") {
-    if (item.size === "cuarto") return COMPARATIVE_QUARTER;
+    if (item.size === "cuarto") {
+      return item.template === RED_QUARTER_TEMPLATE ? RED_COMPARATIVE_QUARTER : COMPARATIVE_QUARTER;
+    }
     if (item.size === "media") return COMPARATIVE_HALF;
   }
   return item.size;
@@ -211,13 +217,15 @@ function Page({ size, tiles }) {
     );
   }
 
-  if (size === "cuarto" || size === COMPARATIVE_QUARTER) {
+  if (size === "cuarto" || size === COMPARATIVE_QUARTER || size === RED_COMPARATIVE_QUARTER) {
+    const isRed = size === RED_COMPARATIVE_QUARTER;
+    const ComparativeSign = isRed ? RedQuarterComparativeSign : QuarterLetterSign;
     return (
-      <div className="print-page quarter-letter-page">
+      <div className={`print-page quarter-letter-page${isRed ? " red-quarter-letter-page" : ""}`}>
         <div className="grid-wrap quarter-letter-grid">
           {tiles.map((tile, i) => size === "cuarto"
             ? <FullLetterSign key={i} tile={tile} scale={0.5} />
-            : <QuarterLetterSign key={i} tile={tile} />)}
+            : <ComparativeSign key={i} tile={tile} />)}
         </div>
       </div>
     );
@@ -278,19 +286,29 @@ export default function ScreenPrint({ batch }) {
     return out;
   }, [tilesBySize]);
 
-  const hasHalfLetter = pages.some(({ size }) => isHalfLetter(size));
-  const hasMixedOrientations = pages.some(({ size }) => isLandscape(size))
-    && pages.some(({ size }) => !isLandscape(size));
+  const whitePages = pages.filter(({ size }) => size !== RED_COMPARATIVE_QUARTER);
+  const hasRedPages = whitePages.length < pages.length;
+  const whiteFamily = hasRedPages ? "white" : undefined;
+  const hasHalfLetter = whitePages.some(({ size }) => isHalfLetter(size));
+  const hasMixedOrientations = whitePages.some(({ size }) => isLandscape(size))
+    && whitePages.some(({ size }) => !isLandscape(size));
 
   useEffect(() => {
     const root = printRootRef.current;
-    const clearOrientation = () => delete root.dataset.printOrientation;
-    window.addEventListener("afterprint", clearOrientation);
-    return () => window.removeEventListener("afterprint", clearOrientation);
+    const clearPrintSelection = () => {
+      delete root.dataset.printOrientation;
+      delete root.dataset.printFamily;
+    };
+    window.addEventListener("afterprint", clearPrintSelection);
+    return () => window.removeEventListener("afterprint", clearPrintSelection);
   }, []);
 
-  const printOrientation = (orientation) => {
-    printRootRef.current.dataset.printOrientation = orientation;
+  const printSheets = (family, orientation) => {
+    const { dataset } = printRootRef.current;
+    if (orientation) dataset.printOrientation = orientation;
+    else delete dataset.printOrientation;
+    if (family) dataset.printFamily = family;
+    else delete dataset.printFamily;
     window.print();
   };
 
@@ -415,7 +433,9 @@ export default function ScreenPrint({ batch }) {
 
         .print-page.landscape-sim { page: horizontal; width: 11in; height: 8.5in; }
         [data-print-orientation="landscape"] .print-page:not(.landscape-sim),
-        [data-print-orientation="portrait"] .print-page.landscape-sim { display: none; }
+        [data-print-orientation="portrait"] .print-page.landscape-sim,
+        [data-print-family="white"] .red-quarter-letter-page,
+        [data-print-family="red"] .print-page:not(.red-quarter-letter-page) { display: none; }
         .print-page, .grid-wrap, .sign { page-break-inside: avoid; break-inside: avoid-page; }
         
         /* ✨ ESTO ES CLAVE: ELIMINA LA FECHA, LA IP Y LA PAGINACIÓN (X/Y) DEL NAVEGADOR ✨ */
@@ -442,13 +462,18 @@ export default function ScreenPrint({ batch }) {
           <button className="btn-pill" style={{ background: '#10b981', color: '#fff' }} onClick={guardarPlanEnBD}>Guardar Plan (BD)</button>
           {hasMixedOrientations ? (
             <>
-              <button className="btn-pill btn-red" onClick={() => printOrientation("landscape")}>
+              <button className="btn-pill btn-red" onClick={() => printSheets(whiteFamily, "landscape")}>
                 {hasHalfLetter ? "Imprimir formatos horizontales" : "Imprimir pescantes"}
               </button>
-              <button className="btn-pill btn-red" onClick={() => printOrientation("portrait")}>Imprimir formatos verticales</button>
+              <button className="btn-pill btn-red" onClick={() => printSheets(whiteFamily, "portrait")}>Imprimir formatos verticales</button>
             </>
-          ) : (
-            <button className="btn-pill btn-red" onClick={() => window.print()}>Mandar a Imprimir</button>
+          ) : (!hasRedPages || whitePages.length > 0) && (
+            <button className="btn-pill btn-red" onClick={() => printSheets(whiteFamily)}>
+              {hasRedPages ? "Imprimir formatos blancos" : "Mandar a Imprimir"}
+            </button>
+          )}
+          {hasRedPages && (
+            <button className="btn-pill btn-red" onClick={() => printSheets("red")}>Imprimir cuartos rojos</button>
           )}
         </div>
       </div>

@@ -7,13 +7,13 @@ import "./QuarterLetterSign.css";
 
 const pesoFormat = new Intl.NumberFormat("es-MX");
 
-function QuarterPrice({ price, regular = false }) {
+export function QuarterPrice({ price, regular = false, maxSize = regular ? 36 : 60 }) {
   const cents = priceInCents(price);
   const pesos = cents === null ? "" : pesoFormat.format(Math.floor(cents / 100));
   const centavos = cents === null ? "" : String(cents % 100).padStart(2, "0");
   const label = regular ? "DE:" : "A:";
   const amount = `${label} $${pesos}.${centavos}`;
-  const [areaRef, textRef] = useFitSignText(amount, regular ? 36 : 60);
+  const [areaRef, textRef] = useFitSignText(amount, maxSize);
   if (cents === null) return null;
 
   return (

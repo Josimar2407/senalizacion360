@@ -62,6 +62,7 @@ export default function Screen3({
   limitP3, setLimitP3,
   openP3, setOpenP3,
   qtyP3, onQtyP3,
+  quarterFamilyP3, onQuarterFamilyP3,
   selectedDepts,
   eanSearch, setEANSearch, outsideFilters,
   promoDatesG,
@@ -78,6 +79,7 @@ export default function Screen3({
 
   const [activeModalMaterial, setActiveModalMaterial] = useState(null);
   const activeApartame = activeModalMaterial && getApartameOffer(activeModalMaterial);
+  const quarterFamily = quarterFamilyP3[activeModalMaterial?.mKey] === 'red' ? 'red' : 'white';
   const activeDescription = activeModalMaterial ? getCanonical('comparative', activeModalMaterial) : '';
 
   const loadMore = () => runScrollSafe(() => {
@@ -291,6 +293,8 @@ export default function Screen3({
     .apartame-availability { margin: 0; font-size: 0.85rem; color: #334155; }
     .apartame-availability.warning { color: #9a3412; }
     .input-label { font-size: 0.8rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
+    .quarter-family { width: 100%; display: grid; gap: 4px; text-align: left; }
+    .quarter-family select { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; padding: 6px; font-size: 0.8rem; }
   `;
 
   return (
@@ -492,6 +496,22 @@ export default function Screen3({
                       </div>
 
                       <div className="format-input-area">
+                        {key === 'cuarto' && (
+                          <label className="quarter-family input-label">
+                            Familia de 1/4 comparativo
+                            <select
+                              value={quarterFamily}
+                              onChange={(event) => onQuarterFamilyP3(activeModalMaterial.mKey, event.target.value)}
+                            >
+                              <optgroup label="Formatos blancos">
+                                <option value="white">1/4 carta comparativa blanca</option>
+                              </optgroup>
+                              <optgroup label="Formatos rojos">
+                                <option value="red">1/4 carta comparativa roja</option>
+                              </optgroup>
+                            </select>
+                          </label>
+                        )}
                         <div className="input-label">
                           {apartameFormat ? `${normalLabel}${rangeLabel}` : 'Cantidad'}
                         </div>

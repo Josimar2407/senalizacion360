@@ -11,7 +11,7 @@ import Screen4 from './screens/Screen4';
 import ScreenPrint from './screens/ScreenPrint';
 
 // Utils / constants
-import { APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, LETTER_QUANTITY_LIMIT } from './utils/constants';
+import { APARTAME_SIZES, COMPARATIVE_QUANTITY_KEY, GENERIC_QUANTITY_KEY, LETTER_QUANTITY_LIMIT, RED_QUARTER_TEMPLATE } from './utils/constants';
 import { getApartameOffer } from './utils/apartame';
 import { allowsThreeForTwo, getComparativePromotion, parsePromotion } from './utils/formatUtils';
 import { fmtDmy, toDate, fechaNombreArchivoLocal, vigenciaUnificada } from './utils/dateUtils';
@@ -49,6 +49,7 @@ export default function App(){
 
   // P3 (Comparativos)
   const [qtyP3, setQtyP3] = useState({});             // cantidades por (dept::gen::ean-size)
+  const [quarterFamilyP3, setQuarterFamilyP3] = useState({});
   const [openP3, setOpenP3] = useState({});           // acordeón por mKey
   const [eanSearch, setEANSearch] = useState({ value: '', scanned: false });
 
@@ -76,14 +77,15 @@ export default function App(){
     setCheckedP2(s.checkedP2 ?? {});
     setMaterials(s.materials ?? []);
     setQtyP3(restoreComparativeQuantities(s.qtyP3 ?? {}, s.materials ?? []));
+    setQuarterFamilyP3(s.quarterFamilyP3 ?? {});
     setOpenP2(s.openP2 ?? {});
     setOpenP3(s.openP3 ?? {});
   },[]);
 
   // Persiste con debounce para evitar sobrescrituras excesivas
   useDebouncedEffect(()=>{
-    saveStateRaw({ screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3, signDescriptions });
-  }, [screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, openP2, openP3, signDescriptions], 500);
+    saveStateRaw({ screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, quarterFamilyP3, openP2, openP3, signDescriptions });
+  }, [screen, deptList, selectedDepts, promoDatesG, qtyP2, checkedP2, materials, qtyP3, quarterFamilyP3, openP2, openP3, signDescriptions], 500);
 
   // ---------------- Carga Excel + normalización ------------------------------
   const handleFile = async (file) => {
@@ -161,6 +163,9 @@ export default function App(){
     }
     setQtyP3(prev => ({ ...prev, [`${mKey}-${format}`]: qty }));
   };
+  const onQuarterFamilyP3 = (mKey, family) => {
+    setQuarterFamilyP3(prev => ({ ...prev, [mKey]: family }));
+  };
   const toggleDept = (code)=> setSelectedDepts(prev=> prev.includes(code)? prev.filter(c=> c!==code) : [...prev, code]);
   const onReset = ()=>{
     if(!window.confirm('¿Seguro que quieres reiniciar? Esto borrará lo capturado.')) return false;
@@ -168,6 +173,7 @@ export default function App(){
     setImportError('');
     setMaterials([]); setDeptList([]); setSelectedDepts([]);
     setPromoDatesG({}); setQtyP2({}); setCheckedP2({}); setQtyP3({});
+    setQuarterFamilyP3({});
     setSignDescriptions({});
     setOpenP2({}); setOpenP3({}); setEANSearch({ value: '', scanned: false });
     clearState();
@@ -217,6 +223,7 @@ export default function App(){
       const description = getCanonical('comparative', material, signDescriptions[key]);
       const size = APARTAME_SIZES[format] ?? format;
       const isApartame = size !== format;
+      const redQuarter = format === 'cuarto' && quarterFamilyP3[materialKey] === 'red';
       const promotion = getComparativePromotion(material.promoG, material.discountLabel ?? material.descuentoPct);
       if (size === 'tresxdos' && !allowsThreeForTwo(promotion)) continue;
       const apartame = isApartame ? getApartameOffer(material) : null;
@@ -228,7 +235,7 @@ export default function App(){
       items.push({
         id: key,
         kind: 'comparative',
-        template: isApartame ? 'apartame' : 'standard',
+        template: isApartame ? 'apartame' : redQuarter ? RED_QUARTER_TEMPLATE : 'standard',
         promotion,
         description,
         subtitle: vigenciaUnificada(fmtDmy(toDate(material.vigDesde)), fmtDmy(toDate(material.vigHasta))),
@@ -240,7 +247,7 @@ export default function App(){
       });
     }
     return { items, skippedApartame };
-  }, [screen, qtyP2, qtyP3, promoDatesG, materialIndex, getCanonical, signDescriptions]);
+  }, [screen, qtyP2, qtyP3, quarterFamilyP3, promoDatesG, materialIndex, getCanonical, signDescriptions]);
 
 
   // ---------------- EXPORTACIÓN: Excel (utilidad) ---------------------------
@@ -306,6 +313,8 @@ export default function App(){
                 setOpenP3={setOpenP3}
                 qtyP3={qtyP3}
                 onQtyP3={onQtyP3}
+                quarterFamilyP3={quarterFamilyP3}
+                onQuarterFamilyP3={onQuarterFamilyP3}
                 selectedDepts={selectedDepts}
                 eanSearch={eanSearch}
                 setEANSearch={setEANSearch}
